@@ -17,7 +17,7 @@ Después de la versión 1, con los mismos datos: medir cuánto acierta cada mode
 ## 2. Principios de diseño
 
 1. **Integrar, no modelar.** No se generan pronósticos propios. Se muestran fuentes existentes. Vale para toda la versión 1. El modelo propio llega en la Fase 8, aparte y rotulado.
-2. **Fiel a los datos.** Sin suavizados ni mezclas propias. Cada capa indica fuente, modelo, hora de corrida y hora de validez.
+2. **Fiel a los datos.** Sin suavizados ni mezclas propias. Cada capa indica fuente, modelo, hora de corrida y hora de validez. La única mezcla propia es el modelo de la Fase 8, aparte y rotulado.
 3. **Observado y pronosticado nunca se confunden.** La línea de tiempo marca el corte en "ahora".
 4. **El horizonte se comunica.** A más horas, menos certeza, y la interfaz lo dice.
 5. **Sin backend en la versión 1.** Sitio estático. El backend es una fase opcional posterior.
@@ -78,12 +78,12 @@ Verificadas el 22/12/2026, solo con lectura. Volver a verificarlas al empezar la
 | Fuente | Qué da | Desde cuándo |
 |---|---|---|
 | Open-Meteo, `previous-runs-api.open-meteo.com/v1/forecast` | Lo que cada modelo pronosticaba 1 a 7 días antes, hora por hora (`temperature_2m_previous_day3`, etc.). Con CORS | GFS e ICON: abril de 2024 o antes. `ecmwf_ifs` (9 km): 01/10/2025. `ecmwf_ifs025`: 04/02/2024 |
-| Open-Meteo, `single-runs-api.open-meteo.com/v1/forecast?run=…` | Una corrida entera de `ecmwf_ifs`, hasta 15 días, con CAPE y ráfagas | Corridas del 15/03/2024 en adelante. La del 15/01/2024 no está. De GFS y de ICON no están las corridas pasadas probadas (06/2024 y 06/2025) |
+| Open-Meteo, `single-runs-api.open-meteo.com/v1/forecast?run=…` | Una corrida entera, con CAPE y ráfagas. `ecmwf_ifs` hasta 15 días, GFS hasta 16 e ICON hasta 181 h | `ecmwf_ifs`: corridas del 15/03/2024 en adelante; la del 15/01/2024 no está. GFS e ICON: solo corridas recientes. La del 15/12/2026 está; las de 06/2024 y 06/2025, no. No se midió por cuánto tiempo se guardan |
 | WRF del SMN en AWS, bucket `smn-ar-wrf` | Corridas enteras de alta resolución, con CORS. Cada hora pesa de 24 a 30 MB | Carpetas desde 2022. Es la fuente que nombra la Fase 7: candidata de entrada para tormentas |
 
 - La primera API también tiene datos en Rosario de GEM, JMA, ARPEGE (`meteofrance_seamless`), UKMO, CMA y AIFS. No tiene de BOM ni de KMA. Un ensamble puede tener unos 9 modelos, no 3.
 - En la primera API, ECMWF no trae CAPE ni ráfagas, e ICON no llega al día 7. ECMWF y GFS no traen `precipitation_probability`, y la segunda API tampoco la trae para ECMWF.
-- Costo medido con la cabecera `X-RateLimit-Cost`: un año de una variable, con 7 horizontes y 3 modelos, cuenta como 55 llamadas. Todo el historial entra en el límite de 10.000 por día.
+- Costo medido con la cabecera `X-RateLimit-Cost`: en un punto, un año de una variable, con 7 horizontes y 3 modelos, cuenta como 55 llamadas. Estimado por proporción para 7 estaciones, 9 modelos y 5 variables desde 2024: unas 17.000 llamadas. Hay que repartirlas en dos o tres días, dentro de los límites de 10.000 por día y 5.000 por hora.
 - La API por punto común (`/v1/forecast`) no sirve como archivo: mezcla corridas sin avisarlo (`docs/spike.md`, punto 10).
 
 **Observaciones: lo que pasó de verdad**
@@ -101,7 +101,7 @@ Verificadas el 22/12/2026, solo con lectura. Volver a verificarlas al empezar la
 | Dato | ¿Se recupera después? | Para qué haría falta |
 |---|---|---|
 | Probabilidad de precipitación de las fuentes | No: no está en las dos APIs de archivo | Comparar la probabilidad propia con la que ya da la fuente |
-| GFS e ICON a más de 7 días | No, con lo probado | Verificar horizontes largos de esos dos modelos |
+| Corridas enteras de GFS, que dan más de 7 días | Solo las recientes: las que salen de la ventana que se guarda se pierden | Verificar a GFS en horizontes largos. ICON llega a 181 h, así que casi no pierde nada |
 | Archivos de grilla de S3 | No: se borran a los 7 días | Solo si la etapa D entrenara con grillas pasadas, y no le hace falta |
 | Tasa de lluvia por satélite de GOES-19 (`ABI-L2-RRQPEF`) | Lo pasado sigue en AWS, pero dejó de publicarse | Lluvia observada en grilla |
 | Todo lo demás de estas tablas | Sí | |
