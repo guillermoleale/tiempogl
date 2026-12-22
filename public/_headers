@@ -1,0 +1,5 @@
+# Aislamiento de origen cruzado. No quitar: la librería de capas de pronóstico
+# usa SharedArrayBuffer y sin estas cabeceras el mapa bloquea el hilo principal.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
