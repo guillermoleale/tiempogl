@@ -7,8 +7,8 @@ Bitácora de avance por fase. La más reciente va arriba.
 **Criterio de aceptación cumplido:** el mapa vacío carga en `https://tiempogl.pages.dev` en menos de 3 s y la respuesta trae COOP y COEP.
 
 - Cabeceras verificadas con `curl`: `Cross-Origin-Opener-Policy: same-origin` y `Cross-Origin-Embedder-Policy: require-corp`, también en el worker de MapLibre.
-- Prueba de Playwright contra el sitio publicado, con perfil nuevo y sin caché: pasó tres veces, con el mapa cargado a los 2825, 826 y 846 ms.
-- En Chrome, con la pestaña visible: 1,6 a 2,0 s. Las cargas de 5 a 10 s se dieron solo en pestañas que Chrome todavía no mostraba; terminaron apenas la pestaña pasó a primer plano.
+- Prueba de Playwright contra el sitio publicado, con perfil nuevo y sin caché. Sin ventana: 2825, 826, 846 y 881 ms. Con la ventana de Chrome visible: 2135 y 1640 ms.
+- En el Chrome de uso diario, al recargar con la pestaña visible: 1,6 a 2,0 s. Las dos primeras cargas, en pestañas abiertas por la extensión de Chrome, tardaron 6,1 y 9,8 s. Por las corridas con ventana visible, se atribuye a que la pestaña no estaba en primer plano; no se pudo observar directamente.
 
 Qué se hizo:
 
@@ -26,7 +26,8 @@ Qué se hizo:
 Decisiones tomadas con el usuario:
 
 - Licencia GPL-2.0-or-later.
-- Publicar con una API token y GitHub Actions en lugar de la integración de Git de Cloudflare.
+- Publicar con una API token y GitHub Actions en lugar de la integración de Git de Cloudflare. Según la documentación de Cloudflare, un proyecto de Direct Upload no se puede pasar después a la integración de Git: habría que crear otro proyecto.
+- La token tiene «Cloudflare Pages: Edit» en toda la cuenta: también alcanza a los otros proyectos de Pages de la cuenta. No vence; se revoca desde Cloudflare → API Tokens.
 
 ## Fase 0: verificación de fuentes · cerrada el 22/12/2026
 
@@ -45,7 +46,7 @@ Supuestos refutados o con reparos:
 
 - **Supuesto 4, para el mapa:** GFS necesita dos dominios (`ncep_gfs013` y `ncep_gfs025`). ICON no carga con la configuración de fábrica de la librería 0.3.4: la carpeta que pide no existe en S3, y la que existe (`dwd_icon_global_native`) no está en su lista de dominios. En la API por punto los tres modelos funcionan.
 - **Supuesto 1:** la demora de GIBS es de 19 a 57 min según la capa, y `GetCapabilities` atrasa todavía más.
-- **Supuesto 2:** confirmado con un origen y un `Referer` neutros. Falta repetirlo desde Cloudflare Pages.
+- **Supuesto 2:** confirmado con un origen y un `Referer` neutros. Se repitió desde Cloudflare Pages en la Fase 1.
 
 Verificación: en la Fase 0 todavía no hay proyecto Vite, así que no existen `npm run lint`, `npm run test` ni `npm run build`. Las pruebas se verificaron en el navegador y con `curl`.
 

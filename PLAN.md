@@ -56,7 +56,7 @@ Región inicial: Rosario y alrededores. El diseño no debe impedir extenderlo a 
 
 ### Supuestos a confirmar en la Fase 0
 
-Resultado en `docs/spike.md`. Los supuestos 1, 2, 3, 5 y 6 quedaron confirmados; el 2 falta repetirlo desde Cloudflare Pages. El 4 quedó confirmado para la API y refutado en parte para el mapa.
+Resultado en `docs/spike.md`. Los supuestos 1, 2, 3, 5 y 6 quedaron confirmados; el 2 se repitió desde Cloudflare Pages en la Fase 1. El 4 quedó confirmado para la API y refutado en parte para el mapa.
 
 - Patrón exacto de URL de tiles de GIBS con hora subdiaria, y demora real respecto del tiempo real
 - Que GIBS y el bucket S3 de Open-Meteo respondan con CORS desde un dominio propio

@@ -187,7 +187,7 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
 
 No son decisiones de la Fase 0. Quedan anotados para la fase que los toca.
 
-- **Fase 1:** versión de la GPL del sitio (punto 2). `require-corp` en `public/_headers`. Repetir la prueba de CORS desde la URL de Cloudflare Pages.
+- **Fase 1 (resuelto):** licencia GPL-2.0-or-later, `require-corp` en `public/_headers` y CORS confirmado desde `https://tiempogl.pages.dev`.
 - **Fase 2:** la ventana de «-2 h a ahora» va a tener los últimos 20 a 60 min sin imagen. La última hora puede tener huecos o estar incompleta. Usar DescribeDomains, nunca `default` ni `GetCapabilities`.
 - **Fase 3:** qué hacer con GFS (dos dominios) y con ICON (sin capas en el mapa). El viento llega como componentes u/v.
 - **Fase 4:** usar `elevation=nan` y leer la capa en la celda de la API. Después de +90 h, ECMWF va cada 3 h en el mapa, y la API reparte cada total de 3 h en partes iguales por hora.
