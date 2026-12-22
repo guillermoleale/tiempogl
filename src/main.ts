@@ -1,4 +1,5 @@
 import './style.css';
+import { iniciarApp } from './app';
 import { createMap } from './map/createMap';
 
 const contenedor = document.getElementById('mapa');
@@ -11,3 +12,5 @@ const mapa = createMap(contenedor);
 mapa.once('load', () => {
   document.documentElement.dataset['mapaCargadoMs'] = String(Math.round(performance.now()));
 });
+
+void iniciarApp(mapa);

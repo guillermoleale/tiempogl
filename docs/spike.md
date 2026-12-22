@@ -45,6 +45,7 @@ Cómo responde:
 - `default` en lugar de la hora devuelve la última imagen, pero sin decir de qué hora es. No sirve para mostrar la hora real.
 - La lista de horas tiene **huecos**. Por ejemplo, a GeoColor le faltaba la imagen de 16:40.
 - La última hora publicada puede estar **incompleta**. Air Mass de 17:10 tenía tiles faltantes que a las 17:00 estaban completos.
+- **Encontrado en la Fase 2:** una hora que no es la última también puede tener tiles faltantes. El 22/12 a las 19:20 UTC, GeoColor de 18:30 figuraba en DescribeDomains pero daba 404 en `7/75/44` y `6/38/22`, que en 18:20 y 18:40 daban 200. Algunos tiles de 18:30 que primero dieron 404 (`5/19/10`, `4/9/5`) minutos después dieron 200. En el mapa, la zona sin tile se ve sin imagen.
 
 La última hora se lee de **DescribeDomains**, que está al día y tiene CORS:
 

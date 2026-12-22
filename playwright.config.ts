@@ -8,6 +8,9 @@ const urlLocal = 'http://127.0.0.1:4173/';
 export default defineConfig({
   testDir: 'e2e',
   reporter: 'list',
+  // De a una prueba por vez: la de carga mide tiempos y no tiene que competir
+  // por red ni CPU con el navegador de otra prueba.
+  workers: 1,
   use: {
     baseURL: urlExterna ?? urlLocal,
     // Usa el Chrome instalado en la máquina: no descarga navegadores.
