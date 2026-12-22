@@ -2,6 +2,48 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 3: capas de pronóstico · cerrada el 22/12/2026
+
+**Criterio de aceptación cumplido:** al mover la línea de tiempo hacia adelante, la capa cambia y el encabezado muestra modelo, corrida y hora de validez correctos.
+
+- Prueba de Playwright `e2e/pronostico.spec.ts`. En cada hora compara el encabezado y la capa visible con dos fuentes que no son la app:
+  - los archivos `.om` que el navegador pidió a S3, cuya ruta trae dominio, corrida y hora de validez;
+  - `latest.json`, que la prueba lee por su cuenta.
+
+  También comprueba que la duración del paso en la URL sea la de `latest.json`, que la leyenda sea la de la capa y que el centro del mapa cambie de una hora a la siguiente.
+- ECMWF IFS con temperatura: las tres primeras horas del pronóstico y una con paso de 3 h (26/12 09Z), y la vuelta a lo observado sin capa de pronóstico. GFS con ráfagas, de GFS 0,25°: dos horas seguidas.
+- Pasó en local y contra `https://tiempogl.pages.dev` con el commit `027ab00`. Las pruebas de las Fases 1 y 2 siguen pasando; la carga del mapa dio 550 ms en local y 960 ms en Pages.
+- Revisado en Chrome, mirando el mapa: las cinco capas con ECMWF IFS y la opacidad. Con GFS, precipitación y CAPE se revisaron por el encabezado, sin captura. El cambio de modelo conserva la hora elegida; antes volvía a lo observado y se corrigió.
+- Unidades confirmadas contra la API por punto: en GFS coincidieron las 10 comparaciones, con las ráfagas en m/s. En ECMWF coincidieron al comparar la misma corrida (ver el hallazgo de abajo).
+
+Qué se hizo:
+
+- `@openmeteo/weather-map-layer` 0.3.4 fijada en `package.json`, con una sola copia de `maplibre-gl` (6.23.1). Solo la importa `src/layers/om.ts`.
+- `src/config.ts`: modelos del selector, ECMWF IFS y GFS, con el dominio de cada variable. GFS usa `ncep_gfs013` para precipitación, nubosidad y temperatura, y `ncep_gfs025` para CAPE y ráfagas.
+- `src/sources/openmeteo.ts`: URL del archivo de una corrida y una hora, y metadatos por dominio.
+- `src/layers/pronostico-*.ts`: una capa por archivo, con variable, unidades, rótulos y la escala con la que dibuja la librería.
+- `src/map/pronostico.ts`: una sola capa de pronóstico. La hora nueva carga oculta y reemplaza a la visible cuando llegaron sus tiles.
+- Encabezado del pronóstico: capa, dominio, hora de validez y corrida, tomados de la URL de la capa en pantalla. Mientras carga otra hora dice «Cargando…». En precipitación con paso de 3 o 6 h aclara que se muestra el promedio por hora.
+- Leyendas con franjas de color fijo, como dibuja la librería. Ráfagas en m/s en la escala y en km/h en los rótulos.
+- La línea de tiempo usa las horas de `latest.json` del dominio de la capa elegida. Cada dominio se consulta como máximo cada 60 min.
+- Tiempos medidos en Chrome: la primera hora de ECMWF tarda de 8 a 10 s; GFS, de 3 a 4 s.
+
+Hallazgos de las fuentes, anotados en `docs/spike.md`:
+
+- La API por punto y S3 pueden estar en corridas distintas. A las 19:50 UTC, S3 tenía la 12Z de ECMWF y la API seguía en la 06Z. La API no dice qué corrida usa. Es un dato para la Fase 4.
+- Las dependencias `@openmeteo/file-reader` y `@openmeteo/file-format-wasm` son GPL-2.0-only. El código del sitio sigue siendo GPL-2.0-or-later, pero el sitio compilado se distribuye bajo GPL v2. Quedó anotado en el README.
+
+Decisiones del plan aprobado:
+
+- Archivo de corrida fijo en lugar de `latest.json?time_step=…`, para que el mapa y el encabezado no muestren corridas distintas.
+- ICON queda fuera del selector del mapa. PLAN.md corregido.
+
+Para después:
+
+- ICON en el mapa: los datos están en S3 como `dwd_icon_global_native`, pero la librería 0.3.4 no trae ese dominio.
+- Cada hora de ECMWF tarda de 8 a 10 s en aparecer la primera vez. No se precargan las horas vecinas.
+- Las distancias largas se leen mal: «en 85 h 8 min».
+
 ## Fase 2: línea de tiempo y satélite · cerrada el 22/12/2026
 
 **Criterio de aceptación cumplido:** la animación de las últimas 2 horas se reproduce y en cada cuadro la hora mostrada es la del tile.
