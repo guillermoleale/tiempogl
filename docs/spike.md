@@ -18,7 +18,7 @@ Con ECMWF todo funciona. Con GFS hay que usar dos dominios y con ICON la librer�
 | N.º | Supuesto | Resultado |
 |---|---|---|
 | 1 | Patrón de URL de GIBS con hora subdiaria, y su demora | **Confirmado, con reparos.** La URL funciona (ver abajo). La demora real va de **19 a 57 min** según la capa. El catálogo `GetCapabilities` atrasa otros 30 min. |
-| 2 | GIBS y S3 responden con CORS desde un dominio propio | **Confirmado con un origen y un `Referer` neutros.** Todas las fuentes responden `Access-Control-Allow-Origin: *`. Falta repetirlo desde la URL de Cloudflare Pages en la Fase 1. |
+| 2 | GIBS y S3 responden con CORS desde un dominio propio | **Confirmado con un origen y un `Referer` neutros.** Todas las fuentes responden `Access-Control-Allow-Origin: *`. En la Fase 1 se repitió desde `https://tiempogl.pages.dev`, con aislamiento activo, y funcionó: tile y DescribeDomains de GIBS, `latest.json`, `.om` con `Range` (206) y API por punto. |
 | 3 | Las capas de GIBS cargan con COEP activo | **Confirmado.** Cargan con `require-corp` y con `credentialless`, sin errores. |
 | 4 | Nombres de modelo en el parámetro `models` de la API | **Confirmado para la API.** Para el mapa, **refutado en parte**: GFS necesita dos dominios distintos e ICON no carga con la configuración de fábrica de la librería. |
 | 5 | El límite de 10.000 llamadas, ¿por IP o por sitio? | **Confirmado por documentación: las dos cosas.** Los términos dicen «por dirección IP y por aplicación». Una consulta grande cuenta como varias llamadas. |

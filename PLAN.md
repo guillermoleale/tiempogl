@@ -127,7 +127,7 @@ Sin interfaz. Páginas HTML mínimas que prueban cada fuente desde el navegador.
 - Proyecto Vite + TypeScript, lint y pruebas configuradas
 - Mapa centrado en Rosario (-32.95, -60.65), zoom regional
 - Repositorio privado en GitHub con `LICENSE` GPL
-- Proyecto en Cloudflare Pages conectado al repositorio, con despliegue automático en cada push
+- Proyecto en Cloudflare Pages conectado al repositorio, con despliegue automático en cada push. Se hizo con GitHub Actions y `wrangler pages deploy` (Direct Upload), con una API token limitada a Pages guardada como secreto del repositorio, en lugar de la integración de Git de Cloudflare
 - Archivo `public/_headers` con COOP y COEP
 
 **Criterio de aceptación:** el mapa vacío carga en la URL de Cloudflare Pages en menos de 3 segundos y la respuesta trae las cabeceras COOP y COEP.

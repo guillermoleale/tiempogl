@@ -13,6 +13,12 @@ npm run build      # salida en dist/
 npm run test:e2e   # Playwright con el Chrome instalado; E2E_URL=... prueba el sitio publicado
 ```
 
+## Publicación
+
+Cada push publica el sitio en Cloudflare Pages con GitHub Actions ([.github/workflows/publicar.yml](.github/workflows/publicar.yml)): `main` va a `https://tiempogl.pages.dev` y las otras ramas a una URL de vista previa. La token de Cloudflare y el ID de cuenta están en los secretos del repositorio.
+
+Para usar `wrangler` en la máquina local, [scripts/cloudflare.sh](scripts/cloudflare.sh) lee la token y el ID de cuenta del Llavero de macOS.
+
 ## Licencia
 
 Copyright (C) 2026 Guillermo Leale.
