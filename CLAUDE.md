@@ -6,10 +6,11 @@ Sitio web estático de pronóstico del tiempo y seguimiento de tormentas. El pla
 
 - Trabajar una fase de `PLAN.md` por vez. No adelantar trabajo de fases siguientes.
 - Empezar cada fase proponiendo un plan y esperar aprobación.
-- No se generan ni se corrigen pronósticos. Solo se muestran datos de las fuentes.
+- No se generan ni se corrigen pronósticos. Solo se muestran datos de las fuentes. La única excepción es el modelo propio de la Fase 8 de `PLAN.md`: no se adelanta y va aparte.
 - No suavizar, promediar ni mezclar fuentes sin que esté pedido en el plan.
 - Toda capa y todo número mostrado lleva fuente, modelo, hora de corrida y hora de validez.
 - Observado y pronosticado se distinguen siempre en la interfaz.
+- Desde la Fase 8, un cálculo propio se rotula como tal, se muestra al lado de las fuentes y nunca en su lugar, y lleva método, datos de entrada y período.
 - Sin backend, sin base de datos, sin cookies, sin analítica de terceros, sin publicidad.
 - Sin API keys en el código. Las fuentes de la versión 1 no las requieren.
 
