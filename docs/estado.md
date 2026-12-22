@@ -2,6 +2,33 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 2: línea de tiempo y satélite · cerrada el 22/12/2026
+
+**Criterio de aceptación cumplido:** la animación de las últimas 2 horas se reproduce y en cada cuadro la hora mostrada es la del tile.
+
+- Prueba de Playwright `e2e/linea-de-tiempo.spec.ts`. Reproduce una vuelta completa y, en cada cuadro, compara cuatro datos: la hora en la URL del tile visible, la hora del paso elegido, el texto del encabezado y el de la barra. La hora de Argentina la calcula la prueba por su cuenta (UTC−3). También exige que GIBS haya respondido 200 a algún tile de esa hora.
+- En local: pasó con 11 cuadros, de 17:10 a 18:50 UTC.
+- Contra `https://tiempogl.pages.dev`, después del despliegue del commit `7594d55`: pasó dos veces, con 11 y 10 cuadros. La carga del mapa en las mismas corridas: 861 y 991 ms.
+- Revisado en Chrome: infrarrojo y GeoColor, leyenda, animación, un paso de pronóstico y el indicador de la última imagen.
+
+Qué se hizo:
+
+- `src/sources/gibs.ts`: horas publicadas por DescribeDomains, URL de tile con hora explícita y escala de colores del infrarrojo, leída del colormap de GIBS.
+- `src/sources/openmeteo.ts`: hora de corrida y horas de validez desde `latest.json` de ECMWF IFS. Ninguna hora del pronóstico está fijada en el código.
+- `src/timeline/`: eje único. Lo observado va de −2 h a ahora cada 10 min. Lo pronosticado son las horas de validez posteriores a ahora, con el paso que traiga la corrida. Barra con pasos, reproducción del tramo observado y marca de «ahora».
+- `src/layers/satelite-infrarrojo.ts` y `src/layers/satelite-geocolor.ts`: una capa por archivo, con fuente, producto, opacidad, escala y unidades.
+- `src/map/satelite.ts`: una fuente raster por hora con imagen. Solo la elegida es visible, así la animación no espera tiles.
+- Encabezado: «Observado» o «Pronóstico» siempre a la vista. En lo observado, la hora sale de la URL del tile visible. En el pronóstico se muestran modelo, corrida y hora de validez, y la aclaración de que todavía no hay capa de pronóstico en el mapa.
+- Consultas: GIBS cada 10 min y `latest.json` cada 60 min, solo con la pestaña visible.
+- Playwright corre de a una prueba por vez (`workers: 1`). En paralelo, la prueba de carga midió 4001 ms porque competía con el navegador de la otra prueba; sola, 646 a 991 ms.
+
+Hallazgo de la fuente, anotado en `docs/spike.md`: una hora de GIBS que no es la última también puede tener tiles faltantes (GeoColor de 18:30). En el mapa, esa zona se ve sin imagen.
+
+Para después:
+
+- Avisar en el encabezado cuando faltan tiles en la imagen visible. Hoy la zona se ve vacía, sin aviso.
+- El tramo observado ocupa cerca del 10 % del ancho de la barra, porque cada paso tiene el mismo ancho y el pronóstico tiene más de 100.
+
 ## Fase 1: esqueleto y despliegue · cerrada el 22/12/2026
 
 **Criterio de aceptación cumplido:** el mapa vacío carga en `https://tiempogl.pages.dev` en menos de 3 s y la respuesta trae COOP y COEP.
