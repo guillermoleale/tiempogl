@@ -13,6 +13,7 @@ Bitácora de avance por fase. La más reciente va arriba.
 - `e2e/probabilidad.spec.ts`: con «Precipitación», antes de los 5 días el mapa muestra la precipitación del modelo; después, la probabilidad del ensamble con su corrida, comparada con `latest.json` de S3. Con ECMWF y con GFS. En GFS cubrió también una hora sin archivo del ensamble (01/01 15Z): avisa y no muestra capa. El panel muestra la probabilidad solo de ECMWF; GFS e ICON dicen por qué no la tienen.
 - `e2e/acerca.spec.ts`: la atribución está expandida, Open-Meteo tiene su enlace en el panel y en el mapa, y el enlace lleva a «Acerca de los datos».
 - Las 19 pruebas de Playwright pasaron en local, incluidas las de las Fases 1 a 4. 117 pruebas de Vitest.
+- Contra `https://tiempogl.pages.dev`, con el commit `39a5b86` desplegado, pasaron 18 de 19. Falló `e2e/acerca.spec.ts`: Pages redirige `acerca.html` a `/acerca` y la prueba exigía la URL con `.html`. La página cargaba bien, con COOP y COEP. Corregida la prueba, pasó en Pages y en local.
 - Revisado en Chrome, mirando el mapa: marcas de 48 h y 5 días en la línea de tiempo y en el gráfico, separadores en la tabla, probabilidad de ECMWF más allá de 5 días, aviso de corrida en curso con GFS (18Z publicándose, mapa en 12Z), fondo liso con el mapa base bloqueado y aviso con la API bloqueada.
 
 Qué se hizo:

@@ -21,7 +21,8 @@ test('la atribución está a la vista y lleva a «Acerca de los datos»', async 
   await expect(atribucion.locator('a[href="https://open-meteo.com/"]')).toBeVisible();
 
   await atribucion.getByRole('link', { name: 'Acerca de los datos' }).click();
-  await expect(page).toHaveURL(/acerca\.html$/);
+  // Cloudflare Pages redirige acerca.html a /acerca.
+  await expect(page).toHaveURL(/\/acerca(\.html)?$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Acerca de los datos');
   const texto = page.locator('#acerca');
   for (const parte of ['NASA GIBS', 'Open-Meteo', 'OpenFreeMap', 'CC BY 4.0', 'ODbL', 'no comercial', 'Sin cookies']) {
