@@ -12,7 +12,7 @@ Bitácora de avance por fase. La más reciente va arriba.
 
   También comprueba que la duración del paso en la URL sea la de `latest.json`, que la leyenda sea la de la capa y que el centro del mapa cambie de una hora a la siguiente.
 - ECMWF IFS con temperatura: las tres primeras horas del pronóstico y una con paso de 3 h (26/12 09Z), y la vuelta a lo observado sin capa de pronóstico. GFS con ráfagas, de GFS 0,25°: dos horas seguidas.
-- Pasó en local y contra `https://tiempogl.pages.dev` con el commit `027ab00`. Las pruebas de las Fases 1 y 2 siguen pasando; la carga del mapa dio 550 ms en local y 960 ms en Pages.
+- Pasó en local y contra `https://tiempogl.pages.dev`, con los commits `027ab00` y `48306ee` desplegados. Las pruebas de las Fases 1 y 2 siguen pasando; la carga del mapa dio de 550 a 960 ms.
 - Revisado en Chrome, mirando el mapa: las cinco capas con ECMWF IFS y con GFS, y la opacidad. Dos fallas encontradas así quedaron corregidas:
   - al cambiar de modelo, la línea de tiempo volvía a lo observado;
   - mientras llegaban las horas del modelo nuevo, el encabezado mostraba la capa anterior sin decir «Cargando…».
