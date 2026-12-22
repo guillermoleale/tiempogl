@@ -99,6 +99,9 @@ export const PASO_OBSERVADO_MIN = 10;
 export const REFRESCO_GIBS_MS = 10 * 60_000;
 export const REFRESCO_MODELO_MS = 60 * 60_000;
 
+/** Después de un pedido fallido a la API por punto, cuánto esperar antes de repetirlo. */
+export const REINTENTO_TRAS_ERROR_MS = 5 * 60_000;
+
 /** Opacidad inicial de la capa de pronóstico. */
 export const OPACIDAD_PRONOSTICO = 0.75;
 

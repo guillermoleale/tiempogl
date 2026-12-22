@@ -1,6 +1,6 @@
 // Caché en memoria de las series por punto y por corrida.
 
-import { REFRESCO_MODELO_MS, type VariablePronostico } from '../config';
+import { REFRESCO_MODELO_MS, REINTENTO_TRAS_ERROR_MS, type VariablePronostico } from '../config';
 import { type CorridaApi, pedirCorridaApi, pedirSeriePunto, type SeriePunto } from '../sources/puntual';
 
 /** De dónde salen los datos. Las pruebas pasan una fuente falsa. */
@@ -50,22 +50,27 @@ export class DatosPunto {
   private readonly pedidosCorrida = new Map<string, Promise<CorridaApi>>();
   private readonly guardadas = new Map<string, SerieConCorrida>();
   private readonly enCurso = new Map<string, Promise<SerieConCorrida>>();
+  /** Pedidos de serie que fallaron, con la hora del intento: no se repiten antes de `reintentoMs`. */
+  private readonly fallidas = new Map<string, { readonly error: Error; readonly pedido: number }>();
 
   constructor(
     private readonly fuente: FuentePuntual = FUENTE_API,
     private readonly reloj: () => number = Date.now,
     private readonly refrescoMs = REFRESCO_MODELO_MS,
+    private readonly reintentoMs = REINTENTO_TRAS_ERROR_MS,
   ) {}
 
   /**
    * Corrida que sirve la API para un dominio. Se vuelve a pedir si pasaron más de
-   * `refrescoMs` desde el último pedido, o siempre si `fresca` es true.
+   * `refrescoMs` desde el último pedido (`reintentoMs` si falló), o siempre si
+   * `fresca` es true.
    */
   corrida(dominio: string, fresca = false): Promise<CorridaApi> {
     const enCurso = this.pedidosCorrida.get(dominio);
     if (enCurso !== undefined && !fresca) return enCurso;
     const estado = this.corridas.get(dominio);
-    if (!fresca && estado !== undefined && this.reloj() - estado.pedido < this.refrescoMs) {
+    const espera = estado?.error === null ? this.refrescoMs : this.reintentoMs;
+    if (!fresca && estado !== undefined && this.reloj() - estado.pedido < espera) {
       return estado.corrida !== null ? Promise.resolve(estado.corrida) : Promise.reject(estado.error ?? new Error('sin corrida'));
     }
     const pedido = this.reloj();
@@ -99,12 +104,23 @@ export class DatosPunto {
     const clave = claveSerie(dominio, lat, lon, antes);
     const guardada = this.guardadas.get(clave);
     if (guardada !== undefined) return guardada;
+    const fallida = this.fallidas.get(clave);
+    if (fallida !== undefined && this.reloj() - fallida.pedido < this.reintentoMs) throw fallida.error;
     let promesa = this.enCurso.get(clave);
     if (promesa === undefined) {
-      promesa = this.pedirConfirmada(dominio, variables, lat, lon, antes).then((resultado) => {
-        this.guardar(claveSerie(dominio, lat, lon, resultado.corrida), resultado);
-        return resultado;
-      });
+      const pedido = this.reloj();
+      promesa = this.pedirConfirmada(dominio, variables, lat, lon, antes).then(
+        (resultado) => {
+          this.fallidas.delete(clave);
+          this.guardar(claveSerie(dominio, lat, lon, resultado.corrida), resultado);
+          return resultado;
+        },
+        (error: unknown) => {
+          const e = comoError(error);
+          this.fallidas.set(clave, { error: e, pedido });
+          throw e;
+        },
+      );
       const enCurso = promesa;
       const limpiar = (): void => {
         if (this.enCurso.get(clave) === enCurso) this.enCurso.delete(clave);

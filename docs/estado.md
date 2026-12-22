@@ -18,7 +18,7 @@ Qué se hizo:
 - `src/point/`: la caché por punto y por corrida (`datos.ts`), el armado de la tabla (`serie.ts`), el gráfico con uPlot (`grafico.ts`) y el panel (`panel.ts`).
 - `src/map/punto.ts`: marca el punto elegido y el contorno de la celda de la que salen los números.
 - Modelos del panel: ECMWF IFS, GFS con el mismo dominio por variable que el mapa, e ICON global solo en el panel. Un pedido por dominio y por punto trae todas sus variables, con la celda más cercana y sin corregir por altura.
-- Cada columna muestra su corrida y llega hasta el `data_end_time` de su `meta.json`. Las horas que la API completa con una corrida anterior no se muestran.
+- Cada columna muestra su corrida y llega hasta el `data_end_time` de su `meta.json`, o hasta el último de los 16 días que entrega la API. Las horas que la API completa con una corrida anterior no se muestran.
 - La línea «En el mapa» compara la capa en pantalla con el panel: lee la capa en el centro de la celda de la API y redondea como la API.
 - Pestañas por variable; siguen a la capa elegida en el mapa. La hora de la línea de tiempo se resalta en la tabla y en el gráfico.
 - La leyenda pasó abajo a la derecha, para que el panel ocupe la columna izquierda hasta la barra de tiempo.
@@ -34,7 +34,7 @@ Decisiones del plan aprobado:
 
 - Dominios fijos en la API en lugar de `ncep_gfs_seamless` y `dwd_icon_seamless`, que mezclan fuentes. PLAN.md corregido.
 - El panel y la capa coinciden para el mismo modelo, hora y corrida. PLAN.md corregido.
-- `meta.json` se lee como máximo cada 60 min y, además, después de cada serie nueva, para confirmar su corrida.
+- `meta.json` se lee como máximo cada 60 min y, además, después de cada serie nueva, para confirmar su corrida. Un pedido que falla no se repite antes de 5 min.
 
 Para después:
 

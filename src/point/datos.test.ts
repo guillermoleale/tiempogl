@@ -3,7 +3,8 @@ import type { VariablePronostico } from '../config';
 import type { CorridaApi, SeriePunto } from '../sources/puntual';
 import { DatosPunto, type FuentePuntual } from './datos';
 
-const HORA = 3_600_000;
+const MINUTO = 60_000;
+const HORA = 60 * MINUTO;
 
 function corrida(hora: string, fin: string): CorridaApi {
   return { dominio: 'ecmwf_ifs', horaCorrida: new Date(hora), finCorrida: new Date(fin) };
@@ -17,6 +18,8 @@ const C18 = corrida('2026-12-22T18:00Z', '2026-12-28T19:00Z');
 class FuenteFalsa implements FuentePuntual {
   pedidosCorrida = 0;
   pedidosSerie: string[] = [];
+  /** Cuántos pedidos de serie fallan antes de responder. */
+  fallasSerie = 0;
   constructor(private readonly corridas: CorridaApi[]) {}
 
   pedirCorrida(): Promise<CorridaApi> {
@@ -27,6 +30,10 @@ class FuenteFalsa implements FuentePuntual {
 
   pedirSerie(dominio: string, lat: number, lon: number, variables: readonly VariablePronostico[]): Promise<SeriePunto> {
     this.pedidosSerie.push(`${String(lat)},${String(lon)}`);
+    if (this.fallasSerie > 0) {
+      this.fallasSerie--;
+      return Promise.reject(new Error('429'));
+    }
     return Promise.resolve({ dominio, lat, lon, horas: [], valores: Object.fromEntries(variables.map((v) => [v, []])) });
   }
 }
@@ -93,13 +100,31 @@ describe('DatosPunto', () => {
     expect(fuente.pedidosSerie).toHaveLength(2);
   });
 
-  it('si meta.json falla, no lo vuelve a pedir antes del intervalo', async () => {
+  it('si meta.json falla, no lo vuelve a pedir antes de la espera tras un error', async () => {
     let ahora = 0;
     const fuente = new FuenteFalsa([]);
-    const datos = new DatosPunto(fuente, () => ahora, HORA);
+    const datos = new DatosPunto(fuente, () => ahora, HORA, 5 * MINUTO);
     await expect(datos.serie('ecmwf_ifs', ['cape'], -32.95, -60.65)).rejects.toThrow('sin corridas');
-    ahora = HORA / 2;
+    ahora = 5 * MINUTO - 1;
     await expect(datos.serie('ecmwf_ifs', ['cape'], -32.95, -60.65)).rejects.toThrow('sin corridas');
     expect(fuente.pedidosCorrida).toBe(1);
+    ahora = 5 * MINUTO;
+    await expect(datos.serie('ecmwf_ifs', ['cape'], -32.95, -60.65)).rejects.toThrow('sin corridas');
+    expect(fuente.pedidosCorrida).toBe(2);
+  });
+
+  it('si la serie falla, no la vuelve a pedir antes de la espera tras un error', async () => {
+    let ahora = 0;
+    const fuente = new FuenteFalsa([C06]);
+    fuente.fallasSerie = 1;
+    const datos = new DatosPunto(fuente, () => ahora, HORA, 5 * MINUTO);
+    await expect(datos.serie('ecmwf_ifs', ['cape'], -32.95, -60.65)).rejects.toThrow('429');
+    ahora = MINUTO;
+    await expect(datos.serie('ecmwf_ifs', ['cape'], -32.95, -60.65)).rejects.toThrow('429');
+    expect(fuente.pedidosSerie).toHaveLength(1);
+    ahora = 5 * MINUTO;
+    const r = await datos.serie('ecmwf_ifs', ['cape'], -32.95, -60.65);
+    expect(r.corrida).toEqual(C06);
+    expect(fuente.pedidosSerie).toHaveLength(2);
   });
 });

@@ -373,8 +373,11 @@ export class PanelPunto {
         li.append(el('span', { clase: 'aviso', texto: `${c.dominio.nombre}: no se pudo leer la API (${estado.error})` }));
       } else {
         const { corrida, serie } = estado.datos;
+        // Hasta la última hora que se ve: la corrida puede seguir más allá de los días que entrega la API.
+        const horas = [...c.valores.keys()];
+        const ultima = horas.length > 0 ? new Date(Math.max(...horas)) : ultimaHoraDeLaCorrida(corrida);
         li.append(
-          `${c.dominio.nombre} · corrida ${formatearFechaUtc(corrida.horaCorrida)} · hasta ${formatearDiaHora(ultimaHoraDeLaCorrida(corrida))} · celda ${formatearCoordenadas(serie.lat, serie.lon)}`,
+          `${c.dominio.nombre} · corrida ${formatearFechaUtc(corrida.horaCorrida)} · hasta ${formatearDiaHora(ultima)} · celda ${formatearCoordenadas(serie.lat, serie.lon)}`,
         );
       }
       return li;
