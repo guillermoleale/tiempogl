@@ -1,8 +1,12 @@
 // Cliente de NASA GIBS (WMTS, EPSG:3857). Sin key, con CORS abierto.
 // Verificado en la Fase 0: ver docs/spike.md.
 
-const GIBS = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best';
-const ESCALAS = 'https://gibs.earthdata.nasa.gov/colormaps/v1.3';
+import { pedirTexto } from './red';
+
+/** Servidor de GIBS. Las pruebas lo bloquean para simular la fuente caída. */
+export const HOST_GIBS = 'https://gibs.earthdata.nasa.gov';
+const GIBS = `${HOST_GIBS}/wmts/epsg3857/best`;
+const ESCALAS = `${HOST_GIBS}/colormaps/v1.3`;
 
 /** Lo que GIBS necesita para servir una capa. */
 export interface ProductoGibs {
@@ -63,9 +67,7 @@ export function parsearDominios(xml: string): number[] {
 /** Horas publicadas de un producto entre dos instantes. DescribeDomains está al día; GetCapabilities no. */
 export async function pedirHorasPublicadas(producto: ProductoGibs, desde: Date, hasta: Date): Promise<number[]> {
   const url = `${GIBS}/1.0.0/${producto.id}/default/${producto.tileMatrixSet}/all/${horaGibs(desde)}--${horaGibs(hasta)}.xml`;
-  const respuesta = await fetch(url);
-  if (!respuesta.ok) throw new Error(`GIBS respondió ${String(respuesta.status)}`);
-  return parsearDominios(await respuesta.text());
+  return parsearDominios(await pedirTexto(url));
 }
 
 /** Una franja de color de la escala de GIBS. */
@@ -133,7 +135,5 @@ export function parsearEscala(xml: string): EscalaGibs {
 
 /** Pide y lee una escala de colores publicada por GIBS. */
 export async function pedirEscala(nombre: string): Promise<EscalaGibs> {
-  const respuesta = await fetch(`${ESCALAS}/${nombre}.xml`);
-  if (!respuesta.ok) throw new Error(`GIBS respondió ${String(respuesta.status)}`);
-  return parsearEscala(await respuesta.text());
+  return parsearEscala(await pedirTexto(`${ESCALAS}/${nombre}.xml`));
 }

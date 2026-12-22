@@ -1,9 +1,10 @@
 import type { MapLibreMap } from 'maplibre-gl';
 import type { CapaSatelite } from '../layers';
+import { ATRIBUCION_GIBS } from '../sources/atribuciones';
 import { plantillaTiles } from '../sources/gibs';
+import { capaDebajoDeRotulos } from './orden';
 
 const PREFIJO = 'satelite-';
-const ATRIBUCION = 'Imágenes: NASA GIBS · GOES-East ABI';
 
 /**
  * Mantiene en el mapa una capa raster por cada hora observada con imagen.
@@ -53,13 +54,11 @@ export class SateliteEnMapa {
       tiles: [plantilla],
       tileSize: 256,
       maxzoom: capa.producto.zoomMaximo,
-      attribution: ATRIBUCION,
+      attribution: ATRIBUCION_GIBS,
     });
-    // Debajo de las etiquetas del mapa base, para que los nombres se sigan leyendo.
-    const primeraEtiqueta = this.mapa.getStyle().layers.find((l) => l.type === 'symbol')?.id;
     this.mapa.addLayer(
       { id, type: 'raster', source: id, paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } },
-      primeraEtiqueta,
+      capaDebajoDeRotulos(this.mapa),
     );
     this.cargadas.set(t, plantilla);
   }

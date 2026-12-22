@@ -1,4 +1,4 @@
-import type { VariablePronostico } from '../config';
+import type { VariablePanel, VariablePronostico } from '../config';
 import type { ProductoGibs } from '../sources/gibs';
 import type { EscalaOm } from './om';
 
@@ -23,12 +23,15 @@ export interface CapaSatelite {
   readonly notaLeyenda: string | null;
 }
 
-/** Definición de una capa de pronóstico de Open-Meteo. */
-export interface CapaPronostico {
+/**
+ * Definición de una capa de pronóstico de Open-Meteo. Sin parámetro, es una capa
+ * del selector del mapa; `CapaPanel` incluye además la probabilidad de lluvia.
+ */
+export interface CapaPronostico<V extends VariablePanel = VariablePronostico> {
   readonly id: string;
   /** Nombre para el selector y el encabezado. */
   readonly nombre: string;
-  readonly variable: VariablePronostico;
+  readonly variable: V;
   /** Unidad de los datos y de la escala de colores, tal como la usa la librería. */
   readonly unidadesDatos: string;
   /** Unidad en la que se muestran los rótulos de la leyenda. */
@@ -47,3 +50,6 @@ export interface CapaPronostico {
   /** Aclaración bajo la leyenda, si hace falta. */
   readonly notaLeyenda: string | null;
 }
+
+/** Capa de cualquier variable del panel, incluida la probabilidad de lluvia. */
+export type CapaPanel = CapaPronostico<VariablePanel>;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MODELOS, MODELOS_PANEL } from '../config';
 import { urlArchivo } from '../sources/openmeteo';
-import { CAPAS_PRONOSTICO } from './index';
+import { CAPAS_PANEL, CAPAS_PRONOSTICO } from './index';
 import { leerUrlCapaOm, seMuestraPorHora, urlCapaOm } from './om';
 import { pronosticoRafagas } from './pronostico-rafagas';
 
@@ -32,14 +32,14 @@ describe('URL om:// de una capa', () => {
 });
 
 describe('capas de pronóstico', () => {
-  it.each(CAPAS_PRONOSTICO.map((c) => [c.id, c] as const))(
+  it.each(CAPAS_PANEL.map((c) => [c.id, c] as const))(
     '%s: la escala de la librería está en las unidades que declara la capa',
     (_id, capa) => {
       expect(capa.escala.unidad).toBe(capa.unidadesDatos);
     },
   );
 
-  it.each(CAPAS_PRONOSTICO.map((c) => [c.id, c] as const))('%s: cada rótulo cae en un corte de la escala', (_id, capa) => {
+  it.each(CAPAS_PANEL.map((c) => [c.id, c] as const))('%s: cada rótulo cae en un corte de la escala', (_id, capa) => {
     const cortes = capa.escala.franjas.map((f) => f.desde);
     for (const rotulo of capa.rotulos) expect(cortes).toContain(rotulo);
   });
@@ -53,6 +53,18 @@ describe('capas de pronóstico', () => {
     for (const modelo of MODELOS_PANEL) {
       for (const capa of CAPAS_PRONOSTICO) expect(modelo.dominios[capa.variable].id).not.toBe('');
     }
+  });
+
+  it('la probabilidad de lluvia está en %, no se muestra por hora y va última en el panel', () => {
+    const probabilidad = CAPAS_PANEL.at(-1);
+    expect(probabilidad?.variable).toBe('precipitation_probability');
+    expect(probabilidad?.escala.unidad).toBe('%');
+    expect(seMuestraPorHora('precipitation_probability')).toBe(false);
+    expect(CAPAS_PRONOSTICO.map((c) => c.variable)).not.toContain('precipitation_probability');
+  });
+
+  it('cada modelo del mapa tiene un ensamble para la probabilidad de lluvia', () => {
+    expect(MODELOS.map((m) => m.ensambleMapa?.id)).toEqual(['ecmwf_ifs025_ensemble', 'ncep_gefs05']);
   });
 
   it('el panel tiene los modelos del mapa, en el mismo orden, y ICON al final', () => {

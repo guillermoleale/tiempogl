@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { VariablePronostico } from '../config';
+import type { VariablePanel } from '../config';
 import type { CorridaApi, SeriePunto } from '../sources/puntual';
 import { DatosPunto, type FuentePuntual } from './datos';
 
@@ -7,7 +7,7 @@ const MINUTO = 60_000;
 const HORA = 60 * MINUTO;
 
 function corrida(hora: string, fin: string): CorridaApi {
-  return { dominio: 'ecmwf_ifs', horaCorrida: new Date(hora), finCorrida: new Date(fin) };
+  return { dominio: 'ecmwf_ifs', horaCorrida: new Date(hora), finCorrida: new Date(fin), disponible: null, intervaloMs: null };
 }
 
 const C06 = corrida('2026-12-22T06:00Z', '2026-12-28T07:00Z');
@@ -18,6 +18,7 @@ const C18 = corrida('2026-12-22T18:00Z', '2026-12-28T19:00Z');
 class FuenteFalsa implements FuentePuntual {
   pedidosCorrida = 0;
   pedidosSerie: string[] = [];
+  modelosPedidos: string[] = [];
   /** Cuántos pedidos de serie fallan antes de responder. */
   fallasSerie = 0;
   constructor(private readonly corridas: CorridaApi[]) {}
@@ -28,8 +29,9 @@ class FuenteFalsa implements FuentePuntual {
     return c === undefined ? Promise.reject(new Error('sin corridas')) : Promise.resolve(c);
   }
 
-  pedirSerie(dominio: string, lat: number, lon: number, variables: readonly VariablePronostico[]): Promise<SeriePunto> {
+  pedirSerie(dominio: string, lat: number, lon: number, variables: readonly VariablePanel[]): Promise<SeriePunto> {
     this.pedidosSerie.push(`${String(lat)},${String(lon)}`);
+    this.modelosPedidos.push(dominio);
     if (this.fallasSerie > 0) {
       this.fallasSerie--;
       return Promise.reject(new Error('429'));
@@ -126,5 +128,16 @@ describe('DatosPunto', () => {
     const r = await datos.serie('ecmwf_ifs', ['cape'], -32.95, -60.65);
     expect(r.corrida).toEqual(C06);
     expect(fuente.pedidosSerie).toHaveLength(2);
+  });
+
+  it('pide la serie con el nombre del modelo en la API y guarda la corrida del dominio', async () => {
+    const fuente = new FuenteFalsa([C06]);
+    const datos = new DatosPunto(fuente, () => 0);
+    const a = await datos.serie('ecmwf_ifs025_ensemble', ['precipitation_probability'], -32.95, -60.65, 'ecmwf_ifs');
+    expect(fuente.modelosPedidos).toEqual(['ecmwf_ifs']);
+    expect(a.corrida).toEqual(C06);
+    // La caché es por dominio: el mismo punto con el dominio determinista es otro pedido.
+    await datos.serie('ecmwf_ifs', ['cape'], -32.95, -60.65);
+    expect(fuente.modelosPedidos).toEqual(['ecmwf_ifs', 'ecmwf_ifs']);
   });
 });

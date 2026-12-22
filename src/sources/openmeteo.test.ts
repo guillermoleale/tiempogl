@@ -18,6 +18,18 @@ describe('parsearMetadatos', () => {
     ]);
     expect(meta.variables).toEqual(['precipitation', 'cape']);
     expect(meta.completa).toBe(true);
+    expect(meta.modificada).toBeNull();
+  });
+
+  it('lee cuándo se escribió el archivo, para saber si la corrida quedó vieja', () => {
+    const meta = parsearMetadatos('ncep_gfs013', {
+      completed: false,
+      reference_time: '2026-12-22T18:00:00Z',
+      valid_times: ['2026-12-22T18:00Z'],
+      last_modified_time: '2026-12-22T22:25:44Z',
+    });
+    expect(meta.completa).toBe(false);
+    expect(meta.modificada?.toISOString()).toBe('2026-12-22T22:25:44.000Z');
   });
 
   it('falla si faltan los campos que alimentan la línea de tiempo', () => {

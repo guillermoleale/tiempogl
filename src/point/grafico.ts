@@ -23,12 +23,15 @@ export interface DatosGrafico {
   /** Nunca por debajo de este valor (lluvia y CAPE: 0). */
   readonly piso: number | null;
   readonly formatear: (valor: number) => string;
+  /** Líneas verticales donde empieza cada tramo del aviso de confianza (horas UTC en ms). */
+  readonly cortes?: readonly { readonly hora: number; readonly rotulo: string }[];
 }
 
 const ALTO = 140;
 const TEXTO_SUAVE = '#52606d';
 const GRILLA = '#e4e7eb';
 const MARCA = '#dd8a2e';
+const CORTE = '#7b8794';
 const SEGUNDOS_DIA = 86_400;
 
 function hastaFecha(segundos: number): Date {
@@ -107,6 +110,7 @@ export class GraficoPunto {
       hooks: {
         draw: [
           (u) => {
+            this.dibujarCortes(u, datos.cortes ?? []);
             this.dibujarMarca(u);
           },
         ],
@@ -125,6 +129,32 @@ export class GraficoPunto {
     if (marca === this.marca) return;
     this.marca = marca;
     this.grafico?.redraw(false, false);
+  }
+
+  /** Línea punteada y rótulo donde empieza cada tramo del aviso de confianza. */
+  private dibujarCortes(u: uPlot, cortes: NonNullable<DatosGrafico['cortes']>): void {
+    const { min, max } = u.scales['x'] ?? {};
+    if (min === undefined || max === undefined) return;
+    const { ctx, bbox } = u;
+    const escala = devicePixelRatio;
+    ctx.save();
+    ctx.strokeStyle = CORTE;
+    ctx.fillStyle = CORTE;
+    ctx.lineWidth = escala;
+    ctx.setLineDash([3 * escala, 3 * escala]);
+    ctx.font = `${String(10 * escala)}px system-ui, sans-serif`;
+    ctx.textBaseline = 'top';
+    for (const corte of cortes) {
+      const s = corte.hora / 1000;
+      if (s < min || s > max) continue;
+      const x = Math.round(u.valToPos(s, 'x', true));
+      ctx.beginPath();
+      ctx.moveTo(x, bbox.top);
+      ctx.lineTo(x, bbox.top + bbox.height);
+      ctx.stroke();
+      ctx.fillText(corte.rotulo, x + 3 * escala, bbox.top + 2 * escala);
+    }
+    ctx.restore();
   }
 
   private dibujarMarca(u: uPlot): void {

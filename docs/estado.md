@@ -2,6 +2,46 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 5: fidelidad y horizonte · cerrada el 22/12/2026
+
+**Criterio de aceptación cumplido:** con una fuente bloqueada a propósito, el sitio sigue funcionando y avisa qué falta.
+
+- Prueba de Playwright `e2e/fuentes.spec.ts`: ocho casos, uno por fuente (NASA GIBS, archivos de Open-Meteo en S3, API de Open-Meteo y mapa base) y por forma de bloqueo (pedido rechazado y pedido sin respuesta). En cada caso verifica que:
+  - el bloqueo atrapó pedidos y no llegó ninguna respuesta de esa fuente;
+  - el aviso de arriba nombra la fuente bloqueada como caída, dice qué falta y qué sigue funcionando, y no marca caída a ninguna otra;
+  - lo demás sigue entregando datos: un tile de satélite respondido, la capa de pronóstico de la primera hora con su archivo `.om` respondido, o el panel con valores de ECMWF, según el caso.
+- `e2e/probabilidad.spec.ts`: con «Precipitación», antes de los 5 días el mapa muestra la precipitación del modelo; después, la probabilidad del ensamble con su corrida, comparada con `latest.json` de S3. Con ECMWF y con GFS. En GFS cubrió también una hora sin archivo del ensamble (01/01 15Z): avisa y no muestra capa. El panel muestra la probabilidad solo de ECMWF; GFS e ICON dicen por qué no la tienen.
+- `e2e/acerca.spec.ts`: la atribución está expandida, Open-Meteo tiene su enlace en el panel y en el mapa, y el enlace lleva a «Acerca de los datos».
+- Las 19 pruebas de Playwright pasaron en local, incluidas las de las Fases 1 a 4. 117 pruebas de Vitest.
+- Revisado en Chrome, mirando el mapa: marcas de 48 h y 5 días en la línea de tiempo y en el gráfico, separadores en la tabla, probabilidad de ECMWF más allá de 5 días, aviso de corrida en curso con GFS (18Z publicándose, mapa en 12Z), fondo liso con el mapa base bloqueado y aviso con la API bloqueada.
+
+Qué se hizo:
+
+- `src/sources/red.ts`: todos los pedidos de metadatos y de la API tienen un plazo de 15 s, con mensajes en castellano. Antes, un pedido colgado congelaba el arranque.
+- `src/estado/fuentes.ts` y `src/ui/estado.ts`: estado de cada fuente y aviso arriba del mapa, visible solo si hay problemas. Caída: error o sin respuesta. Datos viejos: sin corrida nueva en más de 1,5 veces el intervalo (en S3, desde `last_modified_time`; en la API, desde `last_run_availability_time`), o la última imagen de satélite con más de 2 h. Después de un error, se reintenta a los 5 min.
+- Corrida en curso: `in-progress.json` de cada dominio, pedido con `latest.json` cada 60 min. El encabezado avisa si se está publicando una corrida más nueva que la del mapa.
+- `src/map/mapaBase.ts`: si el estilo del mapa base falla o el mapa no carga en 15 s, se sigue con un fondo liso. Las capas raster van debajo de la marca del punto también en ese fondo.
+- `src/timeline/horizonte.ts`: aviso de confianza en tres tramos contados desde ahora, en el encabezado, con marcas en la línea de tiempo, separadores en la tabla y líneas en el gráfico. El texto aclara que es una regla del sitio.
+- `src/layers/pronostico-probabilidad.ts`: probabilidad de lluvia con la escala de la librería. Más allá de 5 días, con «Precipitación», el mapa muestra la del ensamble y el panel cambia de pestaña.
+- Panel: pestaña «Probabilidad de lluvia»; la de precipitación termina a los 5 días. La celda de 9 km que informa la API para ECMWF no se muestra en la probabilidad: la capa se lee en el punto elegido.
+- Atribución del mapa siempre expandida, con enlaces a NASA GIBS, Open-Meteo y CC BY 4.0, y a la página nueva.
+- `acerca.html`: fuentes, licencias, límites, estado de las fuentes y privacidad, armada desde TypeScript con los enlaces de `src/sources/atribuciones.ts`. Vite compila las dos páginas.
+
+Hallazgos, anotados en `docs/spike.md` (puntos 12 y 13):
+
+- La probabilidad de lluvia está en S3 en los ensambles ECMWF y GEFS. En la API, solo `ecmwf_ifs` la da sin mezclar modelos, y sale del ensamble ECMWF: coincidieron 86 de 86 valores.
+- El ensamble ECMWF llega antes a S3 que a la API. Durante unas horas en cada ciclo, el mapa y el panel están en corridas distintas, y la columna del panel termina cerca del corte de 5 días. El panel lo avisa.
+- Términos de cada fuente leídos en sus páginas. La política de datos de Earthdata no se pudo leer (403).
+
+Decisiones del plan aprobado:
+
+- La probabilidad en el panel es solo de ECMWF; en el mapa, la de GFS sale de GEFS 0,5°. PLAN.md corregido.
+- El aviso de confianza no lleva cifras de acierto: llegan en la Fase 8.
+
+Para después:
+
+- Los errores de tiles sueltos (mapa base después de cargar, satélite) no se cuentan como fuente caída: solo los pedidos de estilo y de metadatos.
+
 ## Fase 4: panel numérico · cerrada el 22/12/2026
 
 **Criterio de aceptación cumplido:** una prueba automática compara el valor del panel con el de la API para un punto y hora dados.

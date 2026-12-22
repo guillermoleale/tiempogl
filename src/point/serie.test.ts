@@ -5,6 +5,7 @@ import { pronosticoTemperatura } from '../layers/pronostico-temperatura';
 import type { CorridaApi, SeriePunto } from '../sources/puntual';
 import {
   comienzoDeHora,
+  dominioDelPanel,
   dominiosDeVariable,
   formatearCoordenadas,
   formatearValor,
@@ -28,9 +29,18 @@ describe('dominios del panel', () => {
     expect(dominiosDeVariable(MODELOS_PANEL, 'cape').map((d) => d.id)).toEqual(['ecmwf_ifs', 'ncep_gfs025', 'dwd_icon']);
   });
 
+  it('la probabilidad de lluvia sale del ensamble ECMWF, pedido a la API como ecmwf_ifs', () => {
+    const [ecmwf, gfs, icon] = MODELOS_PANEL.map((m) => dominioDelPanel(m, 'precipitation_probability'));
+    expect(ecmwf).toMatchObject({ id: 'ecmwf_ifs025_ensemble', modeloApi: 'ecmwf_ifs' });
+    expect(gfs).toHaveProperty('motivo');
+    expect(icon).toHaveProperty('motivo');
+  });
+
   it('un pedido por dominio trae todas las variables que sirve', () => {
     const v = variablesPorDominio(MODELOS_PANEL);
-    expect([...v.keys()]).toEqual(['ecmwf_ifs', 'ncep_gfs013', 'ncep_gfs025', 'dwd_icon']);
+    expect([...v.keys()]).toEqual(['ecmwf_ifs', 'ecmwf_ifs025_ensemble', 'ncep_gfs013', 'ncep_gfs025', 'dwd_icon']);
+    // La probabilidad de lluvia sale solo del ensamble ECMWF: GFS e ICON no la tienen en el panel.
+    expect(v.get('ecmwf_ifs025_ensemble')).toEqual(['precipitation_probability']);
     expect(v.get('ncep_gfs013')).toEqual(['precipitation', 'cloud_cover', 'temperature_2m']);
     expect(v.get('ncep_gfs025')).toEqual(['cape', 'wind_gusts_10m']);
     expect(v.get('ecmwf_ifs')).toHaveLength(5);
@@ -43,6 +53,8 @@ describe('valoresDeLaCorrida', () => {
     dominio: 'ecmwf_ifs',
     horaCorrida: new Date('2026-12-22T06:00Z'),
     finCorrida: new Date('2026-12-22T10:00Z'),
+    disponible: null,
+    intervaloMs: null,
   };
   const horas = [4, 5, 6, 7, 8, 9, 10, 11].map((h) => t('2026-12-22T00:00Z') + h * H);
   const serie: SeriePunto = {

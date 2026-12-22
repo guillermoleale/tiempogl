@@ -1,12 +1,13 @@
 // Caché en memoria de las series por punto y por corrida.
 
-import { REFRESCO_MODELO_MS, REINTENTO_TRAS_ERROR_MS, type VariablePronostico } from '../config';
+import { REFRESCO_MODELO_MS, REINTENTO_TRAS_ERROR_MS, type VariablePanel } from '../config';
 import { type CorridaApi, pedirCorridaApi, pedirSeriePunto, type SeriePunto } from '../sources/puntual';
 
 /** De dónde salen los datos. Las pruebas pasan una fuente falsa. */
 export interface FuentePuntual {
   pedirCorrida(dominio: string): Promise<CorridaApi>;
-  pedirSerie(dominio: string, lat: number, lon: number, variables: readonly VariablePronostico[]): Promise<SeriePunto>;
+  /** `modelo` es el nombre del modelo en el parámetro `models` de la API. */
+  pedirSerie(modelo: string, lat: number, lon: number, variables: readonly VariablePanel[]): Promise<SeriePunto>;
 }
 
 const FUENTE_API: FuentePuntual = { pedirCorrida: pedirCorridaApi, pedirSerie: pedirSeriePunto };
@@ -93,12 +94,18 @@ export class DatosPunto {
     return promesa;
   }
 
-  /** Serie de un punto para un dominio, de la corrida que sirve la API. */
+  /**
+   * Serie de un punto para un dominio, de la corrida que sirve la API. La corrida
+   * sale del meta.json del dominio; la serie se pide con `modeloApi`, que solo
+   * cambia cuando la API nombra al modelo de otra forma (la probabilidad del
+   * ensamble ECMWF se pide como `ecmwf_ifs`).
+   */
   async serie(
     dominio: string,
-    variables: readonly VariablePronostico[],
+    variables: readonly VariablePanel[],
     lat: number,
     lon: number,
+    modeloApi: string = dominio,
   ): Promise<SerieConCorrida> {
     const antes = await this.corrida(dominio);
     const clave = claveSerie(dominio, lat, lon, antes);
@@ -109,7 +116,7 @@ export class DatosPunto {
     let promesa = this.enCurso.get(clave);
     if (promesa === undefined) {
       const pedido = this.reloj();
-      promesa = this.pedirConfirmada(dominio, variables, lat, lon, antes).then(
+      promesa = this.pedirConfirmada(dominio, modeloApi, variables, lat, lon, antes).then(
         (resultado) => {
           this.fallidas.delete(clave);
           this.guardar(claveSerie(dominio, lat, lon, resultado.corrida), resultado);
@@ -133,14 +140,15 @@ export class DatosPunto {
 
   private async pedirConfirmada(
     dominio: string,
-    variables: readonly VariablePronostico[],
+    modeloApi: string,
+    variables: readonly VariablePanel[],
     lat: number,
     lon: number,
     antes: CorridaApi,
   ): Promise<SerieConCorrida> {
     let corrida = antes;
     for (let intento = 0; intento < INTENTOS; intento++) {
-      const serie = await this.fuente.pedirSerie(dominio, lat, lon, variables);
+      const serie = await this.fuente.pedirSerie(modeloApi, lat, lon, variables);
       const despues = await this.corrida(dominio, true);
       if (mismaCorrida(corrida, despues)) return { serie, corrida: despues };
       corrida = despues;

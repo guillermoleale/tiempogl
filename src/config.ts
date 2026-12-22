@@ -3,11 +3,30 @@
 /** Variables de pronóstico que se muestran en el mapa, con el nombre que usa Open-Meteo. */
 export type VariablePronostico = 'precipitation' | 'cloud_cover' | 'cape' | 'wind_gusts_10m' | 'temperature_2m';
 
-/** Un conjunto de archivos de Open-Meteo en S3: un modelo con una resolución y su propia corrida. */
+/** Variables del panel: las del mapa y la probabilidad de lluvia. */
+export type VariablePanel = VariablePronostico | 'precipitation_probability';
+
+/** Un conjunto de archivos de Open-Meteo: un modelo con una resolución y su propia corrida. */
 export interface DominioOpenMeteo {
   readonly id: string;
   /** Nombre para mostrar en el encabezado. */
   readonly nombre: string;
+  /**
+   * Horas entre corridas, según `update_interval_seconds` del meta.json de la API
+   * (leído el 22/12, ver docs/spike.md, punto 12). latest.json de S3 no lo trae:
+   * con esto se sabe si los archivos del mapa quedaron viejos aunque la API no responda.
+   */
+  readonly horasEntreCorridas: number;
+  /**
+   * Nombre del modelo en el parámetro `models` de la API, si no es el del dominio.
+   * La probabilidad del ensamble ECMWF se pide como `ecmwf_ifs` (ver docs/spike.md, punto 12).
+   */
+  readonly modeloApi?: string;
+}
+
+/** Variable sin dato en un modelo, con el motivo. */
+export interface SinDato {
+  readonly motivo: string;
 }
 
 export interface ModeloPronostico {
@@ -16,14 +35,26 @@ export interface ModeloPronostico {
   readonly nombre: string;
   /** De qué dominio sale cada variable. Una capa usa siempre un solo dominio. */
   readonly dominios: Readonly<Record<VariablePronostico, DominioOpenMeteo>>;
+  /** Ensamble cuya probabilidad de lluvia muestra el mapa más allá de 5 días, o null si no hay. */
+  readonly ensambleMapa: DominioOpenMeteo | null;
+  /** De dónde sale la probabilidad de lluvia del panel, o por qué no hay. */
+  readonly probabilidadPanel: DominioOpenMeteo | SinDato;
 }
 
-const ECMWF_IFS: DominioOpenMeteo = { id: 'ecmwf_ifs', nombre: 'ECMWF IFS' };
+const ECMWF_IFS: DominioOpenMeteo = { id: 'ecmwf_ifs', nombre: 'ECMWF IFS', horasEntreCorridas: 6 };
 // GFS está repartido en dos dominios en S3 (ver docs/spike.md, supuesto 4).
-const GFS_013: DominioOpenMeteo = { id: 'ncep_gfs013', nombre: 'GFS 0,13°' };
-const GFS_025: DominioOpenMeteo = { id: 'ncep_gfs025', nombre: 'GFS 0,25°' };
+const GFS_013: DominioOpenMeteo = { id: 'ncep_gfs013', nombre: 'GFS 0,13°', horasEntreCorridas: 6 };
+const GFS_025: DominioOpenMeteo = { id: 'ncep_gfs025', nombre: 'GFS 0,25°', horasEntreCorridas: 6 };
 // En la API, `dwd_icon` es ICON global: su meta.json redirige a `dwd_icon_global_native`.
-const ICON_GLOBAL: DominioOpenMeteo = { id: 'dwd_icon', nombre: 'ICON global' };
+const ICON_GLOBAL: DominioOpenMeteo = { id: 'dwd_icon', nombre: 'ICON global', horasEntreCorridas: 6 };
+// Ensambles: solo la probabilidad de lluvia (ver docs/spike.md, punto 12).
+const ECMWF_ENSAMBLE: DominioOpenMeteo = {
+  id: 'ecmwf_ifs025_ensemble',
+  nombre: 'Ensamble ECMWF IFS 0,25°',
+  horasEntreCorridas: 6,
+  modeloApi: 'ecmwf_ifs',
+};
+const GEFS_05: DominioOpenMeteo = { id: 'ncep_gefs05', nombre: 'Ensamble GEFS 0,5°', horasEntreCorridas: 6 };
 
 /** Modelos del selector, en orden. El primero es el modelo por defecto. */
 export const MODELOS: readonly [ModeloPronostico, ...ModeloPronostico[]] = [
@@ -37,6 +68,8 @@ export const MODELOS: readonly [ModeloPronostico, ...ModeloPronostico[]] = [
       wind_gusts_10m: ECMWF_IFS,
       temperature_2m: ECMWF_IFS,
     },
+    ensambleMapa: ECMWF_ENSAMBLE,
+    probabilidadPanel: ECMWF_ENSAMBLE,
   },
   {
     id: 'gfs',
@@ -48,6 +81,9 @@ export const MODELOS: readonly [ModeloPronostico, ...ModeloPronostico[]] = [
       cape: GFS_025,
       wind_gusts_10m: GFS_025,
     },
+    ensambleMapa: GEFS_05,
+    // ncep_gfs013, ncep_gfs025 y los modelos GEFS no la traen; solo las variantes «seamless», que mezclan fuentes.
+    probabilidadPanel: { motivo: 'la API la da solo mezclada con otros modelos' },
   },
 ];
 
@@ -67,15 +103,35 @@ export const MODELOS_PANEL: readonly [ModeloPronostico, ...ModeloPronostico[]] =
       wind_gusts_10m: ICON_GLOBAL,
       temperature_2m: ICON_GLOBAL,
     },
+    ensambleMapa: null,
+    // La API la trae, pero no coincide con la fracción de miembros de ICON-EPS (ver docs/spike.md, punto 12).
+    probabilidadPanel: { motivo: 'no se pudo confirmar de qué ensamble sale' },
   },
 ];
 
+/** La probabilidad del panel no sale de ningún dominio en este modelo. */
+export function esSinDato(valor: DominioOpenMeteo | SinDato): valor is SinDato {
+  return 'motivo' in valor;
+}
+
+/** Todos los dominios que usa el sitio, sin repetir. */
+export function todosLosDominios(): DominioOpenMeteo[] {
+  const dominios = new Map<string, DominioOpenMeteo>();
+  for (const modelo of MODELOS_PANEL) {
+    const lista = [...Object.values(modelo.dominios), modelo.ensambleMapa, modelo.probabilidadPanel];
+    for (const d of lista) if (d !== null && !esSinDato(d)) dominios.set(d.id, d);
+  }
+  return [...dominios.values()];
+}
+
+/** Dominio por su identificador, o undefined si el sitio no lo usa. */
+export function buscarDominio(id: string): DominioOpenMeteo | undefined {
+  return todosLosDominios().find((d) => d.id === id);
+}
+
 /** Nombre para mostrar de un dominio, o su identificador si no está en la lista. */
 export function nombreDominio(id: string): string {
-  for (const modelo of MODELOS_PANEL) {
-    for (const dominio of Object.values(modelo.dominios)) if (dominio.id === id) return dominio.nombre;
-  }
-  return id;
+  return buscarDominio(id)?.nombre ?? id;
 }
 
 /** Punto fijo del panel numérico. El mapa arranca centrado acá. */
@@ -99,8 +155,29 @@ export const PASO_OBSERVADO_MIN = 10;
 export const REFRESCO_GIBS_MS = 10 * 60_000;
 export const REFRESCO_MODELO_MS = 60 * 60_000;
 
-/** Después de un pedido fallido a la API por punto, cuánto esperar antes de repetirlo. */
+/** Después de un pedido fallido, cuánto esperar antes de repetirlo. */
 export const REINTENTO_TRAS_ERROR_MS = 5 * 60_000;
+
+/** Si una fuente no responde en este tiempo, se la da por caída. */
+export const ESPERA_MAXIMA_MS = 15_000;
+
+/**
+ * Cortes del aviso de confianza según el horizonte, en horas desde ahora: hasta
+ * 48 h, de 2 a 5 días y más de 5 días. Son una regla del sitio, no una medida del
+ * acierto de cada modelo (eso llega en la Fase 8). Más allá del segundo corte,
+ * la precipitación se muestra como probabilidad.
+ */
+export const HORIZONTE_CORTO_H = 48;
+export const HORIZONTE_MEDIO_H = 120;
+
+/**
+ * Una corrida es vieja si pasaron más de este múltiplo del intervalo entre
+ * corridas desde que se publicó la última.
+ */
+export const FACTOR_CORRIDA_VIEJA = 1.5;
+
+/** La imagen de satélite es vieja si la última publicada tiene más de esto. */
+export const IMAGEN_VIEJA_MS = 2 * 60 * 60_000;
 
 /** Opacidad inicial de la capa de pronóstico. */
 export const OPACIDAD_PRONOSTICO = 0.75;

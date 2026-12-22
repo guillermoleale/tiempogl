@@ -2,6 +2,8 @@ import type { GeoJSONSource, MapLibreMap } from 'maplibre-gl';
 import type { ContornoCelda } from '../layers';
 
 const FUENTE = 'punto-elegido';
+/** Primera capa de la marca del punto: las capas raster van siempre debajo. */
+export const CAPA_MARCA = `${FUENTE}-celda`;
 const TINTA = '#1f2933';
 
 /** Marca en el mapa el punto del panel y la celda de la que salen sus números. */
@@ -10,7 +12,7 @@ export class PuntoEnMapa {
     mapa.addSource(FUENTE, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     // Arriba de todo: las capas de pronóstico se agregan debajo de los rótulos del mapa base.
     mapa.addLayer({
-      id: `${FUENTE}-celda`,
+      id: CAPA_MARCA,
       type: 'line',
       source: FUENTE,
       filter: ['==', ['geometry-type'], 'Polygon'],

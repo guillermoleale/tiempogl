@@ -1,7 +1,11 @@
 // Archivos espaciales de Open-Meteo en el bucket S3 público.
 // No usar data-spatial.open-meteo.com: rechaza dominios ajenos.
 
-const DATOS_ESPACIALES = 'https://openmeteo.s3.amazonaws.com/data_spatial';
+import { pedirJson } from './red';
+
+/** Servidor de los archivos. Las pruebas lo bloquean para simular la fuente caída. */
+export const HOST_S3 = 'https://openmeteo.s3.amazonaws.com';
+const DATOS_ESPACIALES = `${HOST_S3}/data_spatial`;
 
 export interface MetadatosCorrida {
   readonly dominio: string;
@@ -12,6 +16,8 @@ export interface MetadatosCorrida {
   /** Variables que trae la corrida. */
   readonly variables: readonly string[];
   readonly completa: boolean;
+  /** Última vez que Open-Meteo escribió el archivo de metadatos, o null si no lo dice. */
+  readonly modificada: Date | null;
 }
 
 interface LatestJson {
@@ -19,6 +25,7 @@ interface LatestJson {
   reference_time?: string;
   valid_times?: string[];
   variables?: string[];
+  last_modified_time?: string;
 }
 
 function fecha(texto: string): Date {
@@ -38,14 +45,21 @@ export function parsearMetadatos(dominio: string, json: unknown): MetadatosCorri
     horasValidez: datos.valid_times.map(fecha),
     variables: Array.isArray(datos.variables) ? datos.variables.filter((v) => typeof v === 'string') : [],
     completa: datos.completed === true,
+    modificada: typeof datos.last_modified_time === 'string' ? fecha(datos.last_modified_time) : null,
   };
 }
 
-/** Metadatos de la última corrida publicada de un dominio. */
+/** Metadatos de la última corrida completa de un dominio: la que muestra el mapa. */
 export async function pedirMetadatosCorrida(dominio: string): Promise<MetadatosCorrida> {
-  const respuesta = await fetch(`${DATOS_ESPACIALES}/${dominio}/latest.json`);
-  if (!respuesta.ok) throw new Error(`Open-Meteo respondió ${String(respuesta.status)}`);
-  return parsearMetadatos(dominio, await respuesta.json());
+  return parsearMetadatos(dominio, await pedirJson(`${DATOS_ESPACIALES}/${dominio}/latest.json`));
+}
+
+/**
+ * Metadatos de la corrida que Open-Meteo está publicando. Sin corrida en curso,
+ * es igual a latest.json (ver docs/spike.md, punto 12).
+ */
+export async function pedirCorridaEnCurso(dominio: string): Promise<MetadatosCorrida> {
+  return parsearMetadatos(dominio, await pedirJson(`${DATOS_ESPACIALES}/${dominio}/in-progress.json`));
 }
 
 const dos = (n: number): string => String(n).padStart(2, '0');

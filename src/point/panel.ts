@@ -1,24 +1,32 @@
 // Panel numérico: serie horaria de un punto, con los modelos lado a lado.
 
 import {
+  buscarDominio,
   DECIMALES_PUNTO,
   type DominioOpenMeteo,
+  esSinDato,
+  MODELOS,
   MODELOS_PANEL,
   type ModeloPronostico,
   nombreDominio,
   PUNTO_FIJO,
-  type VariablePronostico,
+  type VariablePanel,
 } from '../config';
-import { CAPAS_PRONOSTICO, type CapaPronostico, celdaEnPunto, type ContornoCelda, valorEnPunto } from '../layers';
+import { corridaVieja, type ProblemaFuente } from '../estado/fuentes';
+import { CAPAS_PANEL, type CapaPanel, celdaEnPunto, type ContornoCelda, valorEnPunto } from '../layers';
+import { ATRIBUCION_OPEN_METEO } from '../sources/atribuciones';
 import { horaGibs } from '../sources/gibs';
 import type { ArchivoCorrida } from '../sources/openmeteo';
 import { DECIMALES_API, redondearComoApi } from '../sources/puntual';
-import { formatearDiaHora, formatearFechaUtc } from '../timeline/formato';
+import { mensajeError } from '../sources/red';
+import { formatearDiaHora, formatearDistancia, formatearFechaUtc } from '../timeline/formato';
+import { cortesHorizonte, MARCA_TRAMO, ORIGEN_AVISO, ROTULO_TRAMO, type Tramo, tramoHorizonte } from '../timeline/horizonte';
 import { el } from '../ui/dom';
 import type { DatosPunto, SerieConCorrida } from './datos';
 import { GraficoPunto } from './grafico';
 import {
   comienzoDeHora,
+  dominioDelPanel,
   formatearCoordenadas,
   formatearValor,
   horasDeLaTabla,
@@ -38,7 +46,7 @@ export interface PuntoElegido {
 /** Capa de pronóstico que está en pantalla. */
 export interface CapaEnMapa {
   readonly url: string;
-  readonly capa: CapaPronostico;
+  readonly capa: CapaPanel;
   readonly archivo: ArchivoCorrida;
 }
 
@@ -49,7 +57,7 @@ type EstadoSerie =
 
 interface ValorEnMapa {
   readonly clave: string;
-  /** Valor de la capa en el centro de la celda de la API, redondeado como la API. */
+  /** Valor de la capa en la celda de la API (o en el punto), redondeado como la API. */
   readonly valor: number | null;
   readonly contorno: ContornoCelda | null;
   readonly error: string | null;
@@ -77,13 +85,10 @@ function colorModelo(modelo: ModeloPronostico): string {
   return COLORES_MODELO[modelo.id] ?? '#52606d';
 }
 
-function mensaje(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function capaDeVariable(variable: VariablePanel): CapaPanel {
+  return CAPAS_PANEL.find((c) => c.variable === variable) ?? CAPAS_PANEL[0];
 }
 
-function capaDeVariable(variable: VariablePronostico): CapaPronostico {
-  return CAPAS_PRONOSTICO.find((c) => c.variable === variable) ?? CAPAS_PRONOSTICO[0];
-}
 
 function muestra(modelo: ModeloPronostico): HTMLElement {
   const nodo = el('span', { clase: 'muestra', atributos: { 'aria-hidden': 'true' } });
@@ -91,12 +96,25 @@ function muestra(modelo: ModeloPronostico): HTMLElement {
   return nodo;
 }
 
-/** Columna de la tabla: un modelo, con el dominio que sirve la variable elegida. */
+/**
+ * Columna de la tabla: un modelo, con el dominio que sirve la variable elegida,
+ * o sin dominio y con el motivo si el modelo no la tiene.
+ */
 interface Columna {
   readonly modelo: ModeloPronostico;
-  readonly dominio: DominioOpenMeteo;
+  readonly dominio: DominioOpenMeteo | null;
+  readonly motivo: string | null;
   readonly estado: EstadoSerie | undefined;
   readonly valores: ReadonlyMap<number, number | null>;
+}
+
+/**
+ * La API informa la celda del modelo que nombra `models`, no la del dominio:
+ * para la probabilidad del ensamble ECMWF da la celda de 9 km de IFS. Ahí la
+ * celda no se muestra y el mapa se lee en el punto elegido.
+ */
+function celdaDeLaApi(dominio: DominioOpenMeteo): boolean {
+  return dominio.modeloApi === undefined;
 }
 
 export class PanelPunto {
@@ -105,6 +123,8 @@ export class PanelPunto {
   private capaEnMapa: CapaEnMapa | null = null;
   /** Series del punto actual, por dominio. */
   private series = new Map<string, EstadoSerie>();
+  /** Último pedido fallido de cada dominio con datos ya mostrados: se conservan los datos y se avisa. */
+  private fallas = new Map<string, string>();
   private enMapa: ValorEnMapa | null = null;
   private plegado = false;
   /** Primera hora de la tabla dibujada: al empezar otra hora, la tabla se corre. */
@@ -124,9 +144,11 @@ export class PanelPunto {
   constructor(
     private readonly raiz: HTMLElement,
     private readonly datos: DatosPunto,
-    private variable: VariablePronostico,
+    private variable: VariablePanel,
     /** Avisa el punto y la celda que hay que marcar en el mapa. */
     private readonly alCambiarMarca: (punto: PuntoElegido, celda: ContornoCelda | null) => void,
+    /** Avisa que cambió el estado de la API: ver `problemas`. */
+    private readonly alCambiarEstado: () => void = () => undefined,
   ) {
     this.cuerpo.append(this.pestanas, this.lineaMapa, this.nodoGrafico, this.contTabla, this.fuentes, this.notas);
     raiz.replaceChildren(this.cabecera, this.cuerpo);
@@ -145,13 +167,18 @@ export class PanelPunto {
     if (punto.lat === this.punto.lat && punto.lon === this.punto.lon && punto.nombre === this.punto.nombre) return;
     this.punto = punto;
     this.series = new Map();
+    this.fallas = new Map();
     this.enMapa = null;
     this.alCambiarMarca(punto, null);
     this.pedir();
     this.dibujar();
   }
 
-  fijarVariable(variable: VariablePronostico): void {
+  get variableElegida(): VariablePanel {
+    return this.variable;
+  }
+
+  fijarVariable(variable: VariablePanel): void {
     if (variable === this.variable) return;
     this.variable = variable;
     this.pedir();
@@ -184,7 +211,11 @@ export class PanelPunto {
 
   /** Dominios que hacen falta: los de la variable elegida y el de la capa en pantalla. */
   private dominiosNecesarios(): string[] {
-    const ids = MODELOS_PANEL.map((m) => m.dominios[this.variable].id);
+    const ids: string[] = [];
+    for (const modelo of MODELOS_PANEL) {
+      const dominio = dominioDelPanel(modelo, this.variable);
+      if (!esSinDato(dominio) && !ids.includes(dominio.id)) ids.push(dominio.id);
+    }
     const enMapa = this.capaEnMapa?.archivo.dominio;
     if (enMapa !== undefined && this.porDominio.has(enMapa) && !ids.includes(enMapa)) ids.push(enMapa);
     return ids;
@@ -194,12 +225,17 @@ export class PanelPunto {
     const punto = this.punto;
     for (const id of this.dominiosNecesarios()) {
       const variables = this.porDominio.get(id) ?? [];
+      const modeloApi = buscarDominio(id)?.modeloApi ?? id;
       if (!this.series.has(id)) this.series.set(id, { estado: 'cargando' });
-      this.datos.serie(id, variables, punto.lat, punto.lon).then(
+      this.datos.serie(id, variables, punto.lat, punto.lon, modeloApi).then(
         (datos) => {
           if (punto !== this.punto) return;
+          const habiaFalla = this.fallas.delete(id);
           const anterior = this.series.get(id);
-          if (anterior?.estado === 'listo' && anterior.datos === datos) return;
+          if (anterior?.estado === 'listo' && anterior.datos === datos) {
+            if (habiaFalla) this.alCambiarEstado();
+            return;
+          }
           this.series.set(id, { estado: 'listo', datos });
           this.dibujar();
           this.actualizarEnMapa();
@@ -208,23 +244,67 @@ export class PanelPunto {
           if (punto !== this.punto) return;
           // Si ya había datos de este punto, se conservan y se avisa.
           const anterior = this.series.get(id);
-          if (anterior?.estado === 'listo') return;
-          this.series.set(id, { estado: 'error', error: mensaje(error) });
+          if (anterior?.estado === 'listo') {
+            this.fallas.set(id, mensajeError(error));
+            this.alCambiarEstado();
+            return;
+          }
+          this.series.set(id, { estado: 'error', error: mensajeError(error) });
           this.dibujar();
         },
       );
     }
   }
 
-  private columnas(desde: number): Columna[] {
+  /**
+   * Problemas de la API para lo que muestra el panel: dominios sin respuesta y
+   * corridas que no se renuevan hace más de lo esperado.
+   */
+  problemas(ahora: number): ProblemaFuente[] {
+    const lista: ProblemaFuente[] = [];
+    for (const id of this.dominiosNecesarios()) {
+      const parte = nombreDominio(id);
+      const estado = this.series.get(id);
+      const falla = this.fallas.get(id);
+      if (estado?.estado === 'error') {
+        lista.push({ fuente: 'api', estado: 'caida', parte, detalle: estado.error });
+      } else if (falla !== undefined) {
+        lista.push({ fuente: 'api', estado: 'caida', parte, detalle: `${falla}; se muestran los datos anteriores` });
+      } else if (estado?.estado === 'listo') {
+        const { corrida } = estado.datos;
+        if (corridaVieja(ahora, corrida.disponible, corrida.intervaloMs) && corrida.disponible !== null) {
+          lista.push({
+            fuente: 'api',
+            estado: 'vieja',
+            parte,
+            detalle: `la última corrida es la ${formatearFechaUtc(corrida.horaCorrida)}, disponible ${formatearDistancia(new Date(ahora), corrida.disponible)}`,
+          });
+        }
+      }
+    }
+    return lista;
+  }
+
+  /** Último instante que muestra la variable elegida: la precipitación termina a los 5 días. */
+  private limite(ahora: number): number {
+    if (this.variable !== 'precipitation') return Infinity;
+    return cortesHorizonte(ahora).find((c) => c.tramo === 'largo')?.hora ?? Infinity;
+  }
+
+  private columnas(desde: number, hasta: number): Columna[] {
     return MODELOS_PANEL.map((modelo) => {
-      const dominio = modelo.dominios[this.variable];
-      const estado = this.series.get(dominio.id);
-      const valores =
-        estado?.estado === 'listo'
-          ? valoresDeLaCorrida(estado.datos.serie, this.variable, estado.datos.corrida, desde)
-          : new Map<number, number | null>();
-      return { modelo, dominio, estado, valores };
+      const elegido = dominioDelPanel(modelo, this.variable);
+      if (esSinDato(elegido)) {
+        return { modelo, dominio: null, motivo: elegido.motivo, estado: undefined, valores: new Map() };
+      }
+      const estado = this.series.get(elegido.id);
+      const valores = new Map<number, number | null>();
+      if (estado?.estado === 'listo') {
+        for (const [hora, valor] of valoresDeLaCorrida(estado.datos.serie, this.variable, estado.datos.corrida, desde)) {
+          if (hora <= hasta) valores.set(hora, valor);
+        }
+      }
+      return { modelo, dominio: elegido, motivo: null, estado, valores };
     });
   }
 
@@ -239,13 +319,15 @@ export class PanelPunto {
     this.raiz.classList.toggle('plegado', this.plegado);
 
     this.dibujarCabecera();
+    this.alCambiarEstado();
     if (this.plegado) return;
     const capa = capaDeVariable(this.variable);
-    this.desdeDibujado = comienzoDeHora(Date.now());
-    const columnas = this.columnas(this.desdeDibujado);
+    const ahora = Date.now();
+    this.desdeDibujado = comienzoDeHora(ahora);
+    const columnas = this.columnas(this.desdeDibujado, this.limite(ahora));
     this.dibujarPestanas();
-    this.dibujarTabla(capa, columnas);
-    this.dibujarGrafico(capa, columnas);
+    this.dibujarTabla(capa, columnas, ahora);
+    this.dibujarGrafico(capa, columnas, ahora);
     this.dibujarFuentes(columnas);
     this.dibujarNotas(capa);
     this.dibujarEnMapa();
@@ -286,7 +368,7 @@ export class PanelPunto {
   }
 
   private dibujarPestanas(): void {
-    const botones = CAPAS_PRONOSTICO.map((capa) => {
+    const botones = CAPAS_PANEL.map((capa) => {
       const elegida = capa.variable === this.variable;
       const boton = el('button', {
         texto: capa.nombre,
@@ -300,25 +382,48 @@ export class PanelPunto {
     this.pestanas.replaceChildren(...botones);
   }
 
-  private dibujarTabla(capa: CapaPronostico, columnas: readonly Columna[]): void {
+  private dibujarTabla(capa: CapaPanel, columnas: readonly Columna[], ahora: number): void {
     const horas = horasDeLaTabla(columnas.map((c) => c.valores));
     const encabezados = columnas.map((c) => {
-      const th = el('th', { atributos: { scope: 'col', 'data-dominio': c.dominio.id, title: c.dominio.nombre } }, [
-        muestra(c.modelo),
-        c.modelo.nombre,
-      ]);
-      if (c.estado?.estado === 'listo') {
+      const atributos: Record<string, string> = { scope: 'col' };
+      if (c.dominio !== null) {
+        atributos['data-dominio'] = c.dominio.id;
+        atributos['title'] = c.dominio.nombre;
+      } else {
+        atributos['data-sin-dato'] = 'si';
+        atributos['title'] = `${c.modelo.nombre}: sin dato, ${c.motivo ?? ''}`;
+      }
+      const th = el('th', { atributos }, [muestra(c.modelo), c.modelo.nombre]);
+      if (c.dominio !== null && c.estado?.estado === 'listo') {
         const { corrida, serie } = c.estado.datos;
         th.dataset['corridaUtc'] = horaGibs(corrida.horaCorrida);
         th.dataset['finUtc'] = horaGibs(corrida.finCorrida);
-        th.dataset['celdaLat'] = String(serie.lat);
-        th.dataset['celdaLon'] = String(serie.lon);
+        if (celdaDeLaApi(c.dominio)) {
+          th.dataset['celdaLat'] = String(serie.lat);
+          th.dataset['celdaLon'] = String(serie.lon);
+        }
       }
       return th;
     });
-    const filas = horas.map((hora) => {
+    const anchoFila = columnas.length + 1;
+    const filas: HTMLTableRowElement[] = [];
+    let tramoAnterior: Tramo | null = null;
+    for (const hora of horas) {
+      const tramo = tramoHorizonte(ahora, hora);
+      if (tramo !== tramoAnterior) {
+        // Separador al empezar cada tramo del aviso de confianza.
+        filas.push(
+          el('tr', { clase: 'tramo', atributos: { 'data-tramo': tramo } }, [
+            el('th', { texto: ROTULO_TRAMO[tramo], atributos: { colspan: String(anchoFila), scope: 'rowgroup' } }),
+          ]),
+        );
+        tramoAnterior = tramo;
+      }
       const iso = horaGibs(new Date(hora));
       const celdas = columnas.map((c) => {
+        if (c.dominio === null) {
+          return el('td', { clase: 'sin-dato', texto: '·', atributos: { 'data-hora-utc': iso, 'data-sin-dato': 'si' } });
+        }
         const td = el('td', { atributos: { 'data-dominio': c.dominio.id, 'data-hora-utc': iso } });
         if (!c.valores.has(hora)) {
           // Fuera de la corrida de este modelo.
@@ -330,11 +435,28 @@ export class PanelPunto {
         td.textContent = valor === null ? '–' : formatearValor(capa, valor);
         return td;
       });
-      return el('tr', { atributos: { 'data-hora-utc': iso } }, [
-        el('th', { texto: formatearDiaHora(new Date(hora)), atributos: { scope: 'row' } }),
-        ...celdas,
-      ]);
-    });
+      filas.push(
+        el('tr', { atributos: { 'data-hora-utc': iso } }, [
+          el('th', { texto: formatearDiaHora(new Date(hora)), atributos: { scope: 'row' } }),
+          ...celdas,
+        ]),
+      );
+    }
+    if (capa.variable === 'precipitation' && horas.length > 0) {
+      // La precipitación termina a los 5 días: después va como probabilidad.
+      const ver = el('button', { texto: 'Ver probabilidad de lluvia', atributos: { type: 'button' } });
+      ver.addEventListener('click', () => {
+        this.fijarVariable('precipitation_probability');
+      });
+      filas.push(
+        el('tr', { clase: 'tramo fin', atributos: { 'data-tramo': 'largo' } }, [
+          el('th', { atributos: { colspan: String(anchoFila), scope: 'rowgroup' } }, [
+            `${ROTULO_TRAMO.largo}: la lluvia se muestra como probabilidad. `,
+            ver,
+          ]),
+        ]),
+      );
+    }
     const tabla = el('table', {}, [
       el('caption', { texto: `${capa.nombre} (${capa.unidades}) por hora, hora de Argentina` }),
       el('thead', {}, [el('tr', {}, [el('th', { texto: 'Hora', atributos: { scope: 'col' } }), ...encabezados])]),
@@ -343,13 +465,14 @@ export class PanelPunto {
     this.contTabla.replaceChildren(tabla);
   }
 
-  private dibujarGrafico(capa: CapaPronostico, columnas: readonly Columna[]): void {
-    const horas = horasDeLaTabla(columnas.map((c) => c.valores));
+  private dibujarGrafico(capa: CapaPanel, columnas: readonly Columna[], ahora: number): void {
+    const conDatos = columnas.filter((c) => c.dominio !== null);
+    const horas = horasDeLaTabla(conDatos.map((c) => c.valores));
     const variable = capa.variable;
     this.grafico.dibujar({
       horas,
-      series: columnas.map((c) => ({
-        nombre: c.dominio.nombre,
+      series: conDatos.map((c) => ({
+        nombre: c.dominio?.nombre ?? c.modelo.nombre,
         color: colorModelo(c.modelo),
         valores: horas.map((h) => {
           const v = c.valores.get(h);
@@ -357,27 +480,41 @@ export class PanelPunto {
         }),
       })),
       escalonado: variable === 'precipitation',
-      rango: variable === 'cloud_cover' ? [0, 100] : null,
+      rango: variable === 'cloud_cover' || variable === 'precipitation_probability' ? [0, 100] : null,
       piso: variable === 'precipitation' || variable === 'cape' || variable === 'wind_gusts_10m' ? 0 : null,
       formatear: (v) => new Intl.NumberFormat('es-AR', { maximumFractionDigits: capa.decimales }).format(v),
+      cortes: cortesHorizonte(ahora).map((c) => ({
+        hora: c.hora,
+        rotulo: MARCA_TRAMO[c.tramo === 'largo' ? 'largo' : 'medio'],
+      })),
     });
   }
 
   private dibujarFuentes(columnas: readonly Columna[]): void {
     const items = columnas.map((c) => {
-      const li = el('li', { atributos: { 'data-dominio': c.dominio.id } }, [muestra(c.modelo)]);
+      const li = el('li', {}, [muestra(c.modelo)]);
+      if (c.dominio === null) {
+        li.dataset['sinDato'] = 'si';
+        li.append(`${c.modelo.nombre}: sin dato de ${capaDeVariable(this.variable).nombre.toLowerCase()} (${c.motivo ?? ''}).`);
+        return li;
+      }
+      const dominio = c.dominio;
+      li.dataset['dominio'] = dominio.id;
       const estado = c.estado;
       if (estado === undefined || estado.estado === 'cargando') {
-        li.append(`${c.dominio.nombre}: cargando…`);
+        li.append(`${dominio.nombre}: cargando…`);
       } else if (estado.estado === 'error') {
-        li.append(el('span', { clase: 'aviso', texto: `${c.dominio.nombre}: no se pudo leer la API (${estado.error})` }));
+        li.append(el('span', { clase: 'aviso', texto: `${dominio.nombre}: no se pudo leer la API (${estado.error})` }));
       } else {
         const { corrida, serie } = estado.datos;
         // Hasta la última hora que se ve: la corrida puede seguir más allá de los días que entrega la API.
         const horas = [...c.valores.keys()];
         const ultima = horas.length > 0 ? new Date(Math.max(...horas)) : ultimaHoraDeLaCorrida(corrida);
+        const celda = celdaDeLaApi(dominio)
+          ? `celda ${formatearCoordenadas(serie.lat, serie.lon)}`
+          : 'celda de 0,25° del ensamble';
         li.append(
-          `${c.dominio.nombre} · corrida ${formatearFechaUtc(corrida.horaCorrida)} · hasta ${formatearDiaHora(ultima)} · celda ${formatearCoordenadas(serie.lat, serie.lon)}`,
+          `${dominio.nombre} · corrida ${formatearFechaUtc(corrida.horaCorrida)} · hasta ${formatearDiaHora(ultima)} · ${celda}`,
         );
       }
       return li;
@@ -385,25 +522,41 @@ export class PanelPunto {
     this.fuentes.replaceChildren(...items);
   }
 
-  private dibujarNotas(capa: CapaPronostico): void {
+  private dibujarNotas(capa: CapaPanel): void {
     const notas = [
       'Tocá el mapa para ver otro punto.',
       'Fuente: API de Open-Meteo, celda más cercana de cada modelo, sin corregir por altura.',
       'Cada modelo llega hasta donde llega su última corrida. Después la API sigue con una corrida anterior, que acá no se muestra.',
       'Donde el modelo da un valor cada 3 o 6 h, Open-Meteo completa las horas intermedias: reparte la lluvia en partes iguales e interpola el resto.',
     ];
-    if (capa.variable === 'precipitation') notas.push('Lluvia: total de la hora que termina en la hora indicada.');
+    if (capa.variable === 'precipitation') {
+      notas.push('Lluvia: total de la hora que termina en la hora indicada. Termina a los 5 días: después, ver la probabilidad de lluvia.');
+    }
+    if (capa.variable === 'precipitation_probability') {
+      notas.push(
+        'Probabilidad de lluvia: sale de los miembros del ensamble ECMWF de 0,25°, con pasos de 3 o 6 h. La API la pide como ECMWF IFS, pero la corrida es la del ensamble.',
+      );
+    }
     if (capa.notaLeyenda !== null && capa.variable === 'wind_gusts_10m') {
       notas.push('Ráfagas: la API las entrega en m/s; acá están pasadas a km/h y redondeadas.');
     }
-    this.notas.replaceChildren(...notas.map((texto) => el('p', { clase: 'nota', texto })));
+    notas.push(ORIGEN_AVISO);
+    const atribucion = el('p', { clase: 'nota atribucion' });
+    // Open-Meteo pide un enlace junto a sus datos.
+    atribucion.innerHTML = ATRIBUCION_OPEN_METEO.replace('Pronóstico:', 'Datos:');
+    this.notas.replaceChildren(...notas.map((texto) => el('p', { clase: 'nota', texto })), atribucion);
   }
 
-  /** Lee la capa en pantalla en el centro de la celda que usó la API para ese modelo. */
+  /**
+   * Lee la capa en pantalla en el centro de la celda que usó la API para ese
+   * modelo. Si el panel no tiene ese dominio, o la API no informa su celda, la
+   * lee en el punto elegido.
+   */
   private actualizarEnMapa(): void {
     const capa = this.capaEnMapa;
+    const enPanel = capa !== null && this.porDominio.has(capa.archivo.dominio);
     const estado = capa === null ? undefined : this.series.get(capa.archivo.dominio);
-    if (capa === null || estado?.estado !== 'listo') {
+    if (capa === null || (enPanel && estado?.estado !== 'listo')) {
       if (this.enMapa !== null) {
         this.enMapa = null;
         this.alCambiarMarca(this.punto, null);
@@ -411,7 +564,9 @@ export class PanelPunto {
       this.dibujarEnMapa();
       return;
     }
-    const { lat, lon } = estado.datos.serie;
+    const dominio = buscarDominio(capa.archivo.dominio);
+    const enCeldaApi = enPanel && estado?.estado === 'listo' && dominio !== undefined && celdaDeLaApi(dominio);
+    const { lat, lon } = enCeldaApi ? estado.datos.serie : this.punto;
     const clave = `${capa.url}|${String(lat)}|${String(lon)}`;
     if (this.enMapa?.clave === clave) return;
     const punto = this.punto;
@@ -425,11 +580,20 @@ export class PanelPunto {
       },
       (error: unknown) => {
         if (this.capaEnMapa !== capa || this.punto !== punto) return;
-        this.enMapa = { clave, valor: null, contorno: null, error: mensaje(error) };
+        this.enMapa = { clave, valor: null, contorno: null, error: mensajeError(error) };
         this.alCambiarMarca(punto, null);
         this.dibujarEnMapa();
       },
     );
+  }
+
+  /** Por qué el panel no tiene el dato que muestra el mapa, si no lo tiene. */
+  private motivoSinPanel(dominio: string, variable: VariablePanel): string | null {
+    if (this.porDominio.has(dominio)) return null;
+    const modelo = MODELOS.find((m) => m.ensambleMapa?.id === dominio || Object.values(m.dominios).some((d) => d.id === dominio));
+    if (modelo === undefined) return 'el panel no tiene este modelo';
+    const elegido = dominioDelPanel(modelo, variable);
+    return esSinDato(elegido) ? `sin dato de ${modelo.nombre}: ${elegido.motivo}` : 'el panel no tiene este dominio';
   }
 
   /** Línea que compara el valor de la capa en pantalla con el del panel. */
@@ -447,39 +611,40 @@ export class PanelPunto {
     const variable = capa.capa.variable;
     const estado = this.series.get(archivo.dominio);
     const enMapa = this.enMapa;
+    const sinPanel = this.motivoSinPanel(archivo.dominio, variable);
     const nombre = `${capa.capa.nombre} · ${nombreDominio(archivo.dominio)} · ${formatearDiaHora(archivo.horaValidez)}`;
-    if (estado?.estado !== 'listo' || enMapa === null) {
+    if ((sinPanel === null && estado?.estado !== 'listo') || enMapa === null) {
       nodo.replaceChildren(el('p', { clase: 'nota', texto: `En el mapa: ${nombre}. Leyendo el valor…` }));
       return;
     }
-    const { corrida } = estado.datos;
-    const valores = valoresDeLaCorrida(estado.datos.serie, variable, corrida, archivo.horaValidez.getTime());
-    const delPanel = valores.get(archivo.horaValidez.getTime());
     const texto = (v: number | null | undefined): string =>
       v === undefined ? 'fuera de la corrida' : v === null ? 'sin dato' : `${formatearValor(capa.capa, v)} ${capa.capa.unidades}`;
-
     nodo.dataset['dominio'] = archivo.dominio;
     nodo.dataset['variable'] = variable;
     nodo.dataset['horaUtc'] = horaGibs(archivo.horaValidez);
     nodo.dataset['corridaUtc'] = horaGibs(archivo.horaCorrida);
-    nodo.dataset['corridaPanelUtc'] = horaGibs(corrida.horaCorrida);
     nodo.dataset['valor'] = enMapa.valor === null ? '' : String(enMapa.valor);
-    nodo.dataset['valorPanel'] = delPanel === undefined || delPanel === null ? '' : String(delPanel);
+    const lectura = `Capa: ${enMapa.error !== null ? 'no se pudo leer' : texto(enMapa.valor)} · `;
+    const hijos: Node[] = [el('div', { clase: 'titulo-chico', texto: `En el mapa: ${nombre}` })];
 
-    const hijos: Node[] = [
-      el('div', { clase: 'titulo-chico', texto: `En el mapa: ${nombre}` }),
-      el('div', {}, [
-        `Capa: ${enMapa.error !== null ? 'no se pudo leer' : texto(enMapa.valor)} · `,
-        `Panel: ${texto(delPanel)}`,
-      ]),
-    ];
-    if (archivo.horaCorrida.getTime() !== corrida.horaCorrida.getTime()) {
-      hijos.push(
-        el('div', {
-          clase: 'aviso',
-          texto: `El mapa usa la corrida ${formatearFechaUtc(archivo.horaCorrida)} y el panel la ${formatearFechaUtc(corrida.horaCorrida)}: los números pueden no coincidir.`,
-        }),
-      );
+    if (sinPanel !== null || estado?.estado !== 'listo') {
+      nodo.dataset['valorPanel'] = '';
+      hijos.push(el('div', {}, [lectura, `Panel: ${sinPanel ?? 'sin dato'}`]));
+    } else {
+      const { corrida } = estado.datos;
+      const valores = valoresDeLaCorrida(estado.datos.serie, variable, corrida, archivo.horaValidez.getTime());
+      const delPanel = valores.get(archivo.horaValidez.getTime());
+      nodo.dataset['corridaPanelUtc'] = horaGibs(corrida.horaCorrida);
+      nodo.dataset['valorPanel'] = delPanel === undefined || delPanel === null ? '' : String(delPanel);
+      hijos.push(el('div', {}, [lectura, `Panel: ${texto(delPanel)}`]));
+      if (archivo.horaCorrida.getTime() !== corrida.horaCorrida.getTime()) {
+        hijos.push(
+          el('div', {
+            clase: 'aviso',
+            texto: `El mapa usa la corrida ${formatearFechaUtc(archivo.horaCorrida)} y el panel la ${formatearFechaUtc(corrida.horaCorrida)}: los números pueden no coincidir.`,
+          }),
+        );
+      }
     }
     if (enMapa.error !== null) hijos.push(el('div', { clase: 'aviso', texto: enMapa.error }));
     nodo.replaceChildren(...hijos);

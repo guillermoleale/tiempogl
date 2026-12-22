@@ -15,6 +15,10 @@ export function createMap(container: HTMLElement): MapLibreMap {
     style: BASEMAP_STYLE_URL,
     center: [CENTRO_INICIAL.lon, CENTRO_INICIAL.lat],
     zoom: ZOOM_INICIAL,
-    attributionControl: { compact: true },
+    // Siempre a la vista: cada fuente con su enlace, y el enlace a la página de los datos.
+    attributionControl: {
+      compact: false,
+      customAttribution: `<a href="${import.meta.env.BASE_URL}acerca.html">Acerca de los datos</a>`,
+    },
   });
 }

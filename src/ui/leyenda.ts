@@ -1,4 +1,4 @@
-import type { CapaPronostico, CapaSatelite, FranjaColor } from '../layers';
+import type { CapaPanel, CapaSatelite, FranjaColor } from '../layers';
 import type { EscalaGibs } from '../sources/gibs';
 import { el } from './dom';
 
@@ -70,12 +70,12 @@ export function posicionCorte(franjas: readonly FranjaColor[], valor: number): n
 const numero = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 
 /** Rótulo de un corte en la unidad que muestra la capa. */
-export function textoRotulo(capa: CapaPronostico, valor: number): string {
+export function textoRotulo(capa: CapaPanel, valor: number): string {
   return numero.format(capa.aUnidadMostrada(valor));
 }
 
 /** Leyenda de una capa de pronóstico, con la escala con la que se dibuja. */
-export function dibujarLeyendaPronostico(contenedor: HTMLElement, capa: CapaPronostico): void {
+export function dibujarLeyendaPronostico(contenedor: HTMLElement, capa: CapaPanel): void {
   const { franjas } = capa.escala;
   const marcas = el('div', { clase: 'marcas' });
   for (const valor of capa.rotulos) {

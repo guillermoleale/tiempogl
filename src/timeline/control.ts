@@ -1,6 +1,7 @@
 import { el } from '../ui/dom';
 import { type Eje, indicesConImagen } from './eje';
 import { formatearDiaHora, formatearHora } from './formato';
+import { MARCA_TRAMO, type MarcaHorizonte } from './horizonte';
 
 const INTERVALO_ANIMACION_MS = 700;
 
@@ -33,6 +34,7 @@ export class BarraTiempo {
   private readonly rango: HTMLInputElement;
   private readonly pista: HTMLDivElement;
   private readonly marcaAhora: HTMLDivElement;
+  private readonly marcasHorizonte: HTMLDivElement;
   private readonly salida: HTMLOutputElement;
   private readonly botonReproducir: HTMLButtonElement;
 
@@ -50,6 +52,7 @@ export class BarraTiempo {
     this.rango = el('input', { atributos: { type: 'range', min: '0', max: '0', step: '1', 'aria-label': 'Hora' } });
     this.pista = el('div', { clase: 'pista' });
     this.marcaAhora = el('div', { clase: 'marca-ahora' }, [el('span', { texto: 'ahora' })]);
+    this.marcasHorizonte = el('div', { clase: 'marcas-horizonte', atributos: { 'aria-hidden': 'true' } });
     this.salida = el('output', { clase: 'hora-elegida' });
 
     this.botonReproducir.addEventListener('click', () => {
@@ -71,7 +74,7 @@ export class BarraTiempo {
 
     contenedor.replaceChildren(
       el('div', { clase: 'controles' }, [anterior, this.botonReproducir, siguiente, this.salida]),
-      el('div', { clase: 'deslizador' }, [this.pista, this.marcaAhora, this.rango]),
+      el('div', { clase: 'deslizador' }, [this.pista, this.marcasHorizonte, this.marcaAhora, this.rango]),
       el('div', { clase: 'rotulos' }, [
         el('span', { clase: 'observado', texto: 'Observado (últimas 2 h)' }),
         el('span', { clase: 'pronostico', texto: 'Pronóstico' }),
@@ -83,8 +86,11 @@ export class BarraTiempo {
     return this.temporizador !== null;
   }
 
-  /** Cambia el eje y el paso elegido sin avisar a `alElegir`. */
-  actualizar(eje: Eje, indice: number): void {
+  /**
+   * Cambia el eje y el paso elegido sin avisar a `alElegir`. `marcas` son los
+   * pasos donde empieza cada tramo del aviso de confianza (48 h y 5 días).
+   */
+  actualizar(eje: Eje, indice: number, marcas: readonly MarcaHorizonte[] = []): void {
     this.eje = eje;
     this.indice = indice;
     const n = eje.pasos.length;
@@ -93,6 +99,15 @@ export class BarraTiempo {
     this.rango.disabled = n === 0;
     this.pista.style.background = gradientePista(eje);
     this.marcaAhora.style.left = `${((eje.indiceCorte / Math.max(1, n)) * 100).toFixed(3)}%`;
+    this.marcasHorizonte.replaceChildren(
+      ...marcas.map((m) => {
+        const marca = el('div', { clase: 'marca-horizonte', atributos: { 'data-tramo': m.tramo } }, [
+          el('span', { texto: MARCA_TRAMO[m.tramo] }),
+        ]);
+        marca.style.left = `${((m.indice / Math.max(1, n)) * 100).toFixed(3)}%`;
+        return marca;
+      }),
+    );
     this.contenedor.dataset['cuadros'] = String(indicesConImagen(eje).length);
     this.contenedor.dataset['corte'] = String(eje.indiceCorte);
     this.mostrarSalida();

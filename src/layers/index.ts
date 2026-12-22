@@ -1,11 +1,12 @@
 import { pronosticoCape } from './pronostico-cape';
 import { pronosticoNubosidad } from './pronostico-nubosidad';
 import { pronosticoPrecipitacion } from './pronostico-precipitacion';
+import { pronosticoProbabilidad } from './pronostico-probabilidad';
 import { pronosticoRafagas } from './pronostico-rafagas';
 import { pronosticoTemperatura } from './pronostico-temperatura';
 import { sateliteGeocolor } from './satelite-geocolor';
 import { sateliteInfrarrojo } from './satelite-infrarrojo';
-import type { CapaPronostico, CapaSatelite } from './tipos';
+import type { CapaPanel, CapaPronostico, CapaSatelite } from './tipos';
 
 /** Capas de satélite disponibles, en el orden del selector. La primera es la de entrada. */
 export const CAPAS_SATELITE: readonly [CapaSatelite, ...CapaSatelite[]] = [sateliteInfrarrojo, sateliteGeocolor];
@@ -19,6 +20,12 @@ export const CAPAS_PRONOSTICO: readonly [CapaPronostico, ...CapaPronostico[]] = 
   pronosticoTemperatura,
 ];
 
+/** Probabilidad de lluvia: el mapa la muestra más allá de 5 días, en lugar de la precipitación. */
+export { pronosticoProbabilidad };
+
+/** Capas del panel, en el orden de sus pestañas: las del mapa y la probabilidad de lluvia. */
+export const CAPAS_PANEL: readonly [CapaPanel, ...CapaPanel[]] = [...CAPAS_PRONOSTICO, pronosticoProbabilidad];
+
 export { celdaEnPunto, leerUrlCapaOm, registrarProtocoloOm, seMuestraPorHora, urlCapaOm, valorEnPunto } from './om';
 export type { CapaOm, ContornoCelda, EscalaOm, FranjaColor } from './om';
-export type { CapaPronostico, CapaSatelite } from './tipos';
+export type { CapaPanel, CapaPronostico, CapaSatelite } from './tipos';

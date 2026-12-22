@@ -8,32 +8,52 @@ import {
   PASO_OBSERVADO_MIN,
   REFRESCO_GIBS_MS,
   REFRESCO_MODELO_MS,
+  REINTENTO_TRAS_ERROR_MS,
+  type VariablePanel,
   VENTANA_OBSERVADA_MIN,
 } from './config';
+import { corridaEnCurso, corridaVieja, imagenVieja, type ProblemaFuente } from './estado/fuentes';
 import {
+  CAPAS_PANEL,
   CAPAS_PRONOSTICO,
   CAPAS_SATELITE,
+  type CapaPanel,
   type CapaPronostico,
   type CapaSatelite,
   leerUrlCapaOm,
+  pronosticoProbabilidad,
   registrarProtocoloOm,
   urlCapaOm,
 } from './layers';
+import { esperarMapaBase } from './map/mapaBase';
 import { PronosticoEnMapa } from './map/pronostico';
 import { PuntoEnMapa } from './map/punto';
 import { SateliteEnMapa } from './map/satelite';
 import { DatosPunto } from './point/datos';
 import { PanelPunto } from './point/panel';
 import { type EscalaGibs, horaDeUrlTile, pedirEscala, pedirHorasPublicadas } from './sources/gibs';
-import { leerUrlArchivo, type MetadatosCorrida, pedirMetadatosCorrida, urlArchivo } from './sources/openmeteo';
+import {
+  leerUrlArchivo,
+  type MetadatosCorrida,
+  pedirCorridaEnCurso,
+  pedirMetadatosCorrida,
+  urlArchivo,
+} from './sources/openmeteo';
+import { mensajeError } from './sources/red';
 import { BarraTiempo } from './timeline/control';
-import { armarEje, buscarPasoCercano, type Eje, indiceUltimaImagen, type PasoPronostico } from './timeline/eje';
+import { armarEje, buscarPasoCercano, type Eje, indiceUltimaImagen, type Paso, type PasoPronostico } from './timeline/eje';
+import { formatearDistancia, formatearFechaUtc, formatearHora } from './timeline/formato';
+import { marcasHorizonte, tramoHorizonte } from './timeline/horizonte';
 import { dibujarEncabezado, type PronosticoVisible } from './ui/encabezado';
+import { dibujarEstadoFuentes } from './ui/estado';
 import { dibujarLeyenda, dibujarLeyendaPronostico } from './ui/leyenda';
 import { dibujarSelector, dibujarSelectorPronostico } from './ui/selector';
 
+const HORA_MS = 3_600_000;
+
 interface Elementos {
   readonly encabezado: HTMLElement;
+  readonly estado: HTMLElement;
   readonly selector: HTMLElement;
   readonly pronostico: HTMLElement;
   readonly leyenda: HTMLElement;
@@ -41,21 +61,27 @@ interface Elementos {
   readonly panel: HTMLElement;
 }
 
-/** Metadatos de la última corrida de un dominio, con la hora del último pedido. */
+/** Metadatos de un dominio de S3, con la hora del último pedido. */
 interface EstadoDominio {
+  /** Última corrida completa: la que muestra el mapa. */
   readonly meta: MetadatosCorrida | null;
+  /** Corrida que se está publicando, o null si no se pudo leer. */
+  readonly enCurso: MetadatosCorrida | null;
   readonly pedido: number;
   readonly error: string | null;
+}
+
+/** Capa que corresponde a una hora: más allá de 5 días, la lluvia se muestra como probabilidad. */
+interface CapaEfectiva {
+  readonly capa: CapaPanel;
+  readonly dominio: DominioOpenMeteo;
+  readonly ensamble: boolean;
 }
 
 function elemento(id: string): HTMLElement {
   const nodo = document.getElementById(id);
   if (!nodo) throw new Error(`Falta el elemento #${id}`);
   return nodo;
-}
-
-function mensaje(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** Estado de la vista y su coordinación con el mapa y los controles. */
@@ -78,10 +104,16 @@ class App {
   private esperaPronostico: ReturnType<typeof setTimeout> | null = null;
   /** Se están pidiendo las horas del dominio recién elegido. */
   private cargandoDominio = false;
+  /** Variable que el mapa le pasó al panel por última vez: el panel cambia de pestaña solo si cambia. */
+  private variableEfectiva: VariablePanel;
   private readonly escalas = new Map<string, EscalaGibs>();
   private errorGibs: string | null = null;
   private errorEscala: string | null = null;
   private ultimoPedidoGibs = 0;
+  private ultimoPedidoEscala = 0;
+  /** Ya respondió GIBS para la capa actual: recién ahí se puede decir si sus imágenes están viejas. */
+  private gibsConsultado = false;
+  private estadoProgramado = false;
   private readonly satelite: SateliteEnMapa;
   private readonly pronostico: PronosticoEnMapa;
   private readonly barra: BarraTiempo;
@@ -91,15 +123,26 @@ class App {
   constructor(
     mapa: MapLibreMap,
     private readonly ui: Elementos,
+    /** Por qué no cargó el mapa base, o null si cargó. */
+    private readonly problemaMapaBase: string | null,
   ) {
+    this.variableEfectiva = this.capaPronostico.variable;
     this.satelite = new SateliteEnMapa(mapa);
     this.pronostico = new PronosticoEnMapa(mapa, this.opacidad, () => {
       this.dibujar();
     });
     this.marca = new PuntoEnMapa(mapa);
-    this.panel = new PanelPunto(ui.panel, new DatosPunto(), this.capaPronostico.variable, (punto, celda) => {
-      this.marca.mostrar(punto.lat, punto.lon, celda);
-    });
+    this.panel = new PanelPunto(
+      ui.panel,
+      new DatosPunto(),
+      this.capaPronostico.variable,
+      (punto, celda) => {
+        this.marca.mostrar(punto.lat, punto.lon, celda);
+      },
+      () => {
+        this.programarEstado();
+      },
+    );
     mapa.on('click', (evento) => {
       this.panel.fijarPunto(evento.lngLat.lat, evento.lngLat.lng, null);
     });
@@ -122,6 +165,7 @@ class App {
         },
       },
     );
+    this.programarEstado();
   }
 
   /** Dominio del que sale la capa de pronóstico elegida. */
@@ -129,12 +173,33 @@ class App {
     return this.modelo.dominios[this.capaPronostico.variable];
   }
 
-  private get estadoDominio(): EstadoDominio | null {
-    return this.dominios.get(this.dominio.id) ?? null;
+  /** Dominios de S3 que hacen falta: el de la capa elegida y, con la lluvia, el ensamble. */
+  private dominiosEnUso(): DominioOpenMeteo[] {
+    const ensamble = this.modelo.ensambleMapa;
+    const conEnsamble = this.capaPronostico.variable === 'precipitation' && ensamble !== null;
+    return conEnsamble ? [this.dominio, ensamble] : [this.dominio];
+  }
+
+  /** Capa que corresponde a un paso: más allá de 5 días, la lluvia es la probabilidad del ensamble. */
+  private capaEfectiva(paso: Paso | null): CapaEfectiva {
+    const ensamble = this.modelo.ensambleMapa;
+    if (
+      paso?.tipo === 'pronostico' &&
+      ensamble !== null &&
+      this.capaPronostico.variable === 'precipitation' &&
+      tramoHorizonte(Date.now(), paso.hora.getTime()) === 'largo'
+    ) {
+      return { capa: pronosticoProbabilidad, dominio: ensamble, ensamble: true };
+    }
+    return { capa: this.capaPronostico, dominio: this.dominio, ensamble: false };
   }
 
   async iniciar(): Promise<void> {
-    await Promise.all([this.pedirGibs(), this.pedirDominio(this.dominio.id), this.pedirEscala()]);
+    await Promise.all([
+      this.pedirGibs(),
+      ...this.dominiosEnUso().map((d) => this.pedirDominio(d.id)),
+      this.pedirEscala(),
+    ]);
     this.reconstruir();
     document.documentElement.dataset['ejeListo'] = 'si';
     // Cada minuto la ventana puede correrse; los pedidos respetan su propio intervalo.
@@ -144,8 +209,13 @@ class App {
 
   private async refrescar(): Promise<void> {
     if (document.visibilityState !== 'visible') return;
-    const pedidos: Promise<void>[] = [this.pedirDominio(this.dominio.id)];
-    if (Date.now() - this.ultimoPedidoGibs >= REFRESCO_GIBS_MS) pedidos.push(this.pedirGibs());
+    const ahora = Date.now();
+    const pedidos: Promise<void>[] = this.dominiosEnUso().map((d) => this.pedirDominio(d.id));
+    const esperaGibs = this.errorGibs === null ? REFRESCO_GIBS_MS : REINTENTO_TRAS_ERROR_MS;
+    if (ahora - this.ultimoPedidoGibs >= esperaGibs) pedidos.push(this.pedirGibs());
+    if (this.errorEscala !== null && ahora - this.ultimoPedidoEscala >= REINTENTO_TRAS_ERROR_MS) {
+      pedidos.push(this.pedirEscala());
+    }
     await Promise.all(pedidos);
     this.reconstruir();
     this.panel.refrescar();
@@ -155,6 +225,7 @@ class App {
     this.barra.pausar();
     this.capa = capa;
     this.publicadas = new Set();
+    this.gibsConsultado = false;
     this.siguiendoUltima = true;
     this.reconstruir();
     await Promise.all([this.pedirGibs(), this.pedirEscala()]);
@@ -164,12 +235,13 @@ class App {
   private async cambiarPronostico(modelo: ModeloPronostico, capa: CapaPronostico): Promise<void> {
     this.modelo = modelo;
     this.capaPronostico = capa;
-    this.panel.fijarVariable(capa.variable);
+    this.variableEfectiva = this.capaEfectiva(this.eje.pasos[this.indice] ?? null).capa.variable;
+    this.panel.fijarVariable(this.variableEfectiva);
     // Primero las horas del dominio nuevo: con un eje sin pronóstico se perdería la hora elegida.
     // Mientras llegan, el encabezado ya avisa que la capa elegida está cargando.
     this.cargandoDominio = true;
     this.dibujar();
-    await this.pedirDominio(this.dominio.id);
+    await Promise.all(this.dominiosEnUso().map((d) => this.pedirDominio(d.id)));
     if (this.modelo !== modelo || this.capaPronostico !== capa) return;
     this.cargandoDominio = false;
     this.reconstruir();
@@ -185,35 +257,39 @@ class App {
       if (capa.id !== this.capa.id) return;
       this.publicadas = new Set(horas);
       this.errorGibs = null;
+      this.gibsConsultado = true;
     } catch (error) {
-      if (capa.id === this.capa.id) this.errorGibs = `No se pudo consultar NASA GIBS: ${mensaje(error)}`;
+      if (capa.id === this.capa.id) this.errorGibs = mensajeError(error);
     }
   }
 
   /**
-   * Pide latest.json de un dominio, salvo que se haya pedido hace menos de
-   * REFRESCO_MODELO_MS o que ya haya un pedido en curso. Los metadatos anteriores
-   * se conservan hasta que llegan los nuevos.
+   * Pide latest.json e in-progress.json de un dominio, salvo que se hayan pedido
+   * hace menos de REFRESCO_MODELO_MS (REINTENTO_TRAS_ERROR_MS si falló) o que ya
+   * haya un pedido en curso. Los metadatos anteriores se conservan hasta que
+   * llegan los nuevos.
    */
   private pedirDominio(id: string): Promise<void> {
     const enCurso = this.pedidosDominio.get(id);
     if (enCurso) return enCurso;
     const anterior = this.dominios.get(id);
     const pedido = Date.now();
-    if (anterior && pedido - anterior.pedido < REFRESCO_MODELO_MS) return Promise.resolve();
-    const promesa = pedirMetadatosCorrida(id)
-      .then(
-        (meta) => {
-          this.dominios.set(id, { meta, pedido, error: null });
-        },
-        (error: unknown) => {
+    const espera = anterior?.error === null ? REFRESCO_MODELO_MS : REINTENTO_TRAS_ERROR_MS;
+    if (anterior && pedido - anterior.pedido < espera) return Promise.resolve();
+    const promesa = Promise.allSettled([pedirMetadatosCorrida(id), pedirCorridaEnCurso(id)])
+      .then(([ultima, publicandose]) => {
+        if (ultima.status === 'fulfilled') {
+          const enCurso = publicandose.status === 'fulfilled' ? publicandose.value : null;
+          this.dominios.set(id, { meta: ultima.value, enCurso, pedido, error: null });
+        } else {
           this.dominios.set(id, {
             meta: anterior?.meta ?? null,
+            enCurso: anterior?.enCurso ?? null,
             pedido,
-            error: `No se pudieron leer las horas del pronóstico (${id}): ${mensaje(error)}`,
+            error: mensajeError(ultima.reason),
           });
-        },
-      )
+        }
+      })
       .finally(() => {
         this.pedidosDominio.delete(id);
       });
@@ -227,21 +303,23 @@ class App {
       this.errorEscala = null;
       return;
     }
+    this.ultimoPedidoEscala = Date.now();
     try {
       this.escalas.set(nombre, await pedirEscala(nombre));
       this.errorEscala = null;
     } catch (error) {
-      this.errorEscala = `No se pudo cargar la escala de colores: ${mensaje(error)}`;
+      this.errorEscala = mensajeError(error);
     }
   }
 
   /** Rearma el eje con los datos actuales y conserva la hora elegida si sigue existiendo. */
   private reconstruir(): void {
     const anterior = this.eje.pasos[this.indice];
+    const ahora = new Date();
     const eje = armarEje(
-      new Date(),
+      ahora,
       this.publicadas,
-      this.estadoDominio?.meta?.horasValidez ?? [],
+      this.dominios.get(this.dominio.id)?.meta?.horasValidez ?? [],
       VENTANA_OBSERVADA_MIN,
       PASO_OBSERVADO_MIN,
     );
@@ -252,25 +330,31 @@ class App {
 
     const horasConImagen = eje.pasos.filter((p) => p.tipo === 'observado' && p.disponible).map((p) => p.hora);
     this.satelite.sincronizar(this.capa, horasConImagen);
-    this.barra.actualizar(eje, indice);
+    this.barra.actualizar(eje, indice, marcasHorizonte(eje, ahora.getTime()));
     this.mostrar(indice);
   }
 
   /** Capa de pronóstico para un paso, o null con el motivo en `avisoPronostico`. */
-  private urlPronostico(paso: PasoPronostico): string | null {
-    const estado = this.estadoDominio;
+  private urlPronostico(paso: PasoPronostico, efectiva: CapaEfectiva): string | null {
+    const { capa, dominio } = efectiva;
+    const estado = this.dominios.get(dominio.id);
     const meta = estado?.meta ?? null;
     if (meta === null) {
-      this.avisoPronostico = estado?.error ?? null;
+      const error = estado?.error ?? null;
+      this.avisoPronostico = error === null ? null : `No se pudieron leer las horas de ${dominio.nombre}: ${error}.`;
       return null;
     }
-    const { variable } = this.capaPronostico;
-    if (meta.variables.length > 0 && !meta.variables.includes(variable)) {
-      this.avisoPronostico = `La corrida de ${this.dominio.nombre} no trae ${this.capaPronostico.nombre}.`;
+    if (meta.variables.length > 0 && !meta.variables.includes(capa.variable)) {
+      this.avisoPronostico = `La corrida de ${dominio.nombre} no trae ${capa.nombre}.`;
+      return null;
+    }
+    if (efectiva.ensamble && !meta.horasValidez.some((h) => h.getTime() === paso.hora.getTime())) {
+      // El eje sigue las horas del modelo elegido; el ensamble puede tener pasos más largos.
+      this.avisoPronostico = `${dominio.nombre} no tiene datos para esta hora: elegí una hora vecina para ver la probabilidad de lluvia.`;
       return null;
     }
     this.avisoPronostico = null;
-    return urlCapaOm(urlArchivo(meta.dominio, meta.horaCorrida, paso.hora), variable, paso.hora, meta.horasValidez);
+    return urlCapaOm(urlArchivo(meta.dominio, meta.horaCorrida, paso.hora), capa.variable, paso.hora, meta.horasValidez);
   }
 
   private mostrar(indice: number): void {
@@ -280,10 +364,18 @@ class App {
     this.panel.fijarHora(paso?.tipo === 'pronostico' ? paso.hora : null);
     this.horaTileVisible = plantilla === null ? null : horaDeUrlTile(plantilla);
 
+    // El panel cambia de pestaña solo cuando cambia la variable que muestra el mapa:
+    // así respeta la pestaña que eligió el usuario.
+    const efectiva = this.capaEfectiva(paso);
+    if (paso?.tipo === 'pronostico' && efectiva.capa.variable !== this.variableEfectiva) {
+      this.variableEfectiva = efectiva.capa.variable;
+      this.panel.fijarVariable(this.variableEfectiva);
+    }
+
     if (this.esperaPronostico !== null) clearTimeout(this.esperaPronostico);
     this.esperaPronostico = null;
     if (paso?.tipo === 'pronostico') {
-      const url = this.urlPronostico(paso);
+      const url = this.urlPronostico(paso, efectiva);
       this.urlPronosticoPedida = url;
       if (url === null) {
         this.pronostico.mostrar(null);
@@ -307,15 +399,84 @@ class App {
     const url = this.pronostico.urlVisible;
     const capaOm = url === null ? null : leerUrlCapaOm(url);
     const archivo = capaOm === null ? null : leerUrlArchivo(capaOm.urlArchivo);
-    const capa = CAPAS_PRONOSTICO.find((c) => c.variable === capaOm?.variable);
+    const capa = CAPAS_PANEL.find((c) => c.variable === capaOm?.variable);
     if (capaOm === null || archivo === null || capa === undefined) return null;
     return { capa, archivo, horasPaso: capaOm.horasPaso };
+  }
+
+  /** Problemas de cada fuente, para el aviso de arriba. */
+  private problemas(): ProblemaFuente[] {
+    const ahora = Date.now();
+    const lista: ProblemaFuente[] = [];
+    if (this.problemaMapaBase !== null) {
+      lista.push({ fuente: 'mapa-base', estado: 'caida', parte: 'mapa base', detalle: this.problemaMapaBase });
+    }
+
+    if (this.errorGibs !== null) {
+      lista.push({
+        fuente: 'gibs',
+        estado: 'caida',
+        parte: `horas publicadas de ${this.capa.nombre}`,
+        detalle: this.errorGibs,
+      });
+    } else if (this.gibsConsultado) {
+      const ultima = this.publicadas.size === 0 ? null : new Date(Math.max(...this.publicadas));
+      if (imagenVieja(ahora, ultima)) {
+        lista.push({
+          fuente: 'gibs',
+          estado: 'vieja',
+          parte: this.capa.nombre,
+          detalle:
+            ultima === null
+              ? `no publicó imágenes en las últimas ${String((VENTANA_OBSERVADA_MIN + 60) / 60)} h`
+              : `la última imagen es de las ${formatearHora(ultima)} (${formatearDistancia(new Date(ahora), ultima)})`,
+        });
+      }
+    }
+    if (this.errorEscala !== null) {
+      lista.push({ fuente: 'gibs', estado: 'caida', parte: 'escala de colores', detalle: this.errorEscala });
+    }
+
+    for (const dominio of this.dominiosEnUso()) {
+      const estado = this.dominios.get(dominio.id);
+      if (estado === undefined) continue;
+      if (estado.error !== null) {
+        lista.push({ fuente: 's3', estado: 'caida', parte: dominio.nombre, detalle: estado.error });
+        continue;
+      }
+      const meta = estado.meta;
+      if (meta?.modificada != null && corridaVieja(ahora, meta.modificada, dominio.horasEntreCorridas * HORA_MS)) {
+        lista.push({
+          fuente: 's3',
+          estado: 'vieja',
+          parte: dominio.nombre,
+          detalle: `la última corrida es la ${formatearFechaUtc(meta.horaCorrida)}, publicada ${formatearDistancia(new Date(ahora), meta.modificada)}`,
+        });
+      }
+    }
+    if (this.pronostico.error !== null) {
+      lista.push({ fuente: 's3', estado: 'caida', parte: 'archivo de la hora elegida', detalle: 'no se pudo cargar' });
+    }
+
+    lista.push(...this.panel.problemas(ahora));
+    return lista;
+  }
+
+  /** Redibuja el aviso de fuentes una sola vez por tarea, aunque lo pidan varias partes. */
+  private programarEstado(): void {
+    if (this.estadoProgramado) return;
+    this.estadoProgramado = true;
+    queueMicrotask(() => {
+      this.estadoProgramado = false;
+      dibujarEstadoFuentes(this.ui.estado, this.problemas());
+    });
   }
 
   /** Encabezado, leyenda y marcas para las pruebas, según lo que está en pantalla. */
   private dibujar(): void {
     const paso = this.eje.pasos[this.indice] ?? null;
     const visible = this.pronosticoVisible();
+    const efectiva = this.capaEfectiva(paso);
     const raiz = document.documentElement.dataset;
     raiz['horaTile'] = this.horaTileVisible ?? '';
     raiz['capaOm'] = this.pronostico.urlVisible ?? '';
@@ -325,11 +486,17 @@ class App {
     );
 
     if (paso?.tipo === 'pronostico') {
-      dibujarLeyendaPronostico(this.ui.leyenda, visible?.capa ?? this.capaPronostico);
+      dibujarLeyendaPronostico(this.ui.leyenda, visible?.capa ?? efectiva.capa);
     } else {
       const escala = this.capa.escalaGibs === null ? null : (this.escalas.get(this.capa.escalaGibs) ?? null);
       dibujarLeyenda(this.ui.leyenda, this.capa, escala, this.errorEscala);
     }
+
+    // Corrida más nueva en publicación para el dominio de la capa visible.
+    const enCurso =
+      visible === null
+        ? null
+        : corridaEnCurso(visible.archivo.horaCorrida, this.dominios.get(visible.archivo.dominio)?.enCurso ?? null);
 
     const errorCapa = this.pronostico.error;
     const ultima = this.eje.pasos[indiceUltimaImagen(this.eje)] ?? null;
@@ -340,23 +507,26 @@ class App {
       ultimaImagen: ultima?.hora ?? null,
       horaTileVisible: this.horaTileVisible,
       pronostico: {
-        capaElegida: this.capaPronostico,
-        dominioElegido: this.dominio,
+        capaElegida: efectiva.capa,
+        dominioElegido: efectiva.dominio,
         visible,
         cargando:
           this.cargandoDominio ||
           (this.urlPronosticoPedida !== null && this.pronostico.urlVisible !== this.urlPronosticoPedida),
         aviso:
           this.avisoPronostico ?? (errorCapa === null ? null : `No se pudo cargar la capa de pronóstico: ${errorCapa}`),
+        enCurso,
       },
-      avisos: [this.errorGibs, this.estadoDominio?.error ?? null].filter((a): a is string => a !== null),
+      sateliteCaido: this.errorGibs !== null,
     });
+    this.programarEstado();
   }
 }
 
 export async function iniciarApp(mapa: MapLibreMap): Promise<void> {
   const ui: Elementos = {
     encabezado: elemento('encabezado'),
+    estado: elemento('estado-fuentes'),
     selector: elemento('selector'),
     pronostico: elemento('pronostico'),
     leyenda: elemento('leyenda'),
@@ -364,6 +534,8 @@ export async function iniciarApp(mapa: MapLibreMap): Promise<void> {
     panel: elemento('panel-punto'),
   };
   registrarProtocoloOm();
-  if (!mapa.loaded()) await new Promise<void>((listo) => mapa.once('load', () => { listo(); }));
-  await new App(mapa, ui).iniciar();
+  // Si el mapa base no carga, se sigue con un fondo liso: el resto no depende de él.
+  const base = await esperarMapaBase(mapa);
+  document.documentElement.dataset['mapaBase'] = base.problema === null ? 'si' : 'no';
+  await new App(mapa, ui, base.problema).iniciar();
 }

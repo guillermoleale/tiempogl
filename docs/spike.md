@@ -197,6 +197,34 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
      - Igual que la app, la capa se agregó con la URL sin `interpolation` y se leyó con `interpolation=nearest`, en las coordenadas de la API. Coincidieron los 270 valores, con lluvia en 13 a 27 puntos por caso.
      - Con paso de 3 h, la API reparte el total en partes iguales, y la capa muestra ese total dividido por 3. Por ejemplo, 2,1667 en la capa y 2,2 en la API.
    - **Decisión, aprobada el 22/12:** las capas se dibujan con `interpolation=nearest`. El panel lee la capa en el centro de la celda que devuelve la API, redondea como la API y marca esa celda en el mapa.
+12. **Encontrado al planear la Fase 5: probabilidad de precipitación y estados de las corridas.** Medido el 22/12 cerca de las 22 UTC.
+   - **En la API, con los dominios fijos:**
+     - `ecmwf_ifs` trae `precipitation_probability`. Según la documentación de Open-Meteo, sale del ensamble ECMWF IFS 0,25° y es la probabilidad de más de 0,1 mm en la hora anterior.
+     - `dwd_icon` también la trae, hasta el 30/12.
+     - `ncep_gfs013` y `ncep_gfs025` no la traen: solo `ncep_gfs_seamless`, que mezcla fuentes. El punto 4 decía que venía para los tres modelos. Eso era con las variantes «seamless».
+   - **De dónde sale la de ECMWF:** se comparó el archivo de S3 `ecmwf_ifs025_ensemble` contra la API con `models=ecmwf_ifs`, leyendo el archivo en el punto pedido. Coincidieron los 86 valores: 36 de la corrida 06Z a las 03Z y 06Z del 23/12 y a las 21Z del 24/12, y 50 de +120 h a +198 h, de la 06Z hasta +144 h y de la 00Z después. Entre pasos, la API completa las horas intermedias.
+   - **Corrida de esa probabilidad:** `meta.json` de `ecmwf_ifs025_ensemble` en la API decía corrida 06Z hasta el 28/12 09Z, con paso de 3 h. Después de esa hora, la API siguió dando valores: otra vez una corrida anterior.
+   - **Probabilidad en S3:**
+     - `ecmwf_ifs025_ensemble`: paso de 3 h hasta +144 h y de 6 h hasta +360 h, en la corrida 12Z.
+     - `ncep_gefs025`: paso de 3 h hasta +240 h.
+     - `ncep_gefs05`: igual hasta +240 h y paso de 6 h hasta +384 h.
+     - La librería 0.3.4 conoce esos dominios. Su escala para `precipitation_probability` tiene cortes pensados para milímetros: 0,1; 0,2; 0,3; 0,6; 1; 3… hasta 100 %. Acepta escalas propias con la opción `colorScales`.
+   - **Corrida en curso:** S3 publica `in-progress.json` al lado de `latest.json`. A las 22 UTC, `ncep_gfs013` tenía en curso la corrida 18Z, con `completed: false` y 82 horas, mientras `latest.json` seguía en la 12Z.
+   - **Dato viejo:** `meta.json` de la API trae `update_interval_seconds` (6 h en ECMWF y GFS, 12 h en ICON-EPS) y `last_run_availability_time`. `latest.json` trae `last_modified_time`.
+   - **ICON:** la API también trae la probabilidad de `dwd_icon`, pero no coincide con la fracción de los 40 miembros de ICON-EPS con más de 0,1 mm: fue igual en 72 de 192 horas. No se pudo confirmar de dónde sale.
+13. **Fase 5: lo que se encontró al implementarla.** Medido el 22/12 entre las 22 y las 23 UTC.
+   - **Sin corrida en curso, `in-progress.json` es igual a `latest.json`:** `completed: true` y la misma corrida. Así estaban `ecmwf_ifs` y `ecmwf_ifs025_ensemble`. `ncep_gfs013`, `ncep_gfs025` y `ncep_gefs05` tenían en curso la 18Z.
+   - **La probabilidad del ensamble ECMWF llega antes a S3 que a la API.** A las 22:30 UTC, S3 tenía la corrida 12Z del ensamble, escrita a las 21:30. El `meta.json` de la API seguía en la 06Z, disponible desde las 15:07 y hasta el 28/12 09Z: las corridas 06Z y 18Z del ensamble ECMWF llegan solo a +144 h.
+     - La API coincide con su `meta.json`: en 10 puntos y 3 horas, los 30 valores coincidieron con los archivos de la 06Z y de la 00Z. Contra la 12Z coincidieron 3 de 30.
+     - Por eso, durante unas horas en cada ciclo, la columna de probabilidad del panel termina unas 10 h después del corte de 5 días, y el mapa y el panel están en corridas distintas. El panel lo avisa.
+   - **El paso de los ensambles en el mapa:** GEFS 0,5° va cada 3 h hasta +240 h y cada 6 h después; GFS 0,13° sigue cada 3 h. En esas horas, el mapa avisa que el ensamble no tiene datos y no muestra capa.
+   - **El `meta.json` de `dwd_icon` es una redirección** a `dwd_icon_global_native`. `fetch` la sigue; `curl` sin `-L` devuelve el cuerpo vacío. El intervalo de ICON global es de 6 h.
+   - **MapLibre 6.23.1:** si el estilo del mapa base falla, el evento `load` no llega nunca. Después de `setStyle(estilo, { diff: false })` con un estilo sin pedidos externos, `load` sí llega. Así funciona el fondo liso de respaldo.
+   - **Términos de cada fuente**, leídos el 22/12 en sus páginas:
+     - **Open-Meteo** ([términos](https://open-meteo.com/en/terms), [licencia](https://open-meteo.com/en/licence)): datos bajo CC BY 4.0, con un enlace junto a cada lugar donde se muestran. La API gratuita es solo para uso no comercial: menos de 10.000 llamadas por día, 5.000 por hora y 600 por minuto, contadas por IP y por aplicación. Entre los usos no comerciales nombra los sitios sin suscripciones ni publicidad. La página de licencia lista la licencia de cada servicio meteorológico de origen.
+     - **NASA GIBS** ([documentación](https://nasa-gibs.github.io/gibs-api-docs/)): no nombra una licencia y pide un reconocimiento a quienes usan sus imágenes. La página de políticas de datos de Earthdata rechazó la lectura automática (403): sus términos no se leyeron.
+     - **OpenFreeMap** ([sitio](https://openfreemap.org/), [términos](https://openfreemap.org/tos/)): pide la atribución «OpenFreeMap © OpenMapTiles Data from OpenStreetMap»; las partes de OpenMapTiles y OpenStreetMap son obligatorias por sus licencias. Sin límite de vistas ni de pedidos, sin garantía de servicio. MapLibre agrega la atribución sola.
+     - **OpenStreetMap** ([copyright](https://www.openstreetmap.org/copyright)): datos bajo la Open Database License (ODbL); hay que decir que están bajo esa licencia.
 
 ## URLs confirmadas
 
@@ -220,7 +248,7 @@ No son decisiones de la Fase 0. Quedan anotados para la fase que los toca.
 - **Fase 3 (resuelto):** GFS usa un dominio por variable y ICON quedó fuera del selector del mapa. El viento en componentes u/v no hizo falta: la capa es de ráfagas.
 - **Fase 4:** la API por punto puede estar en otra corrida que la capa (punto 8 de «Otras diferencias»).
 - **Fase 4:** usar `elevation=nan` y leer la capa en la celda de la API. Después de +90 h, ECMWF va cada 3 h en el mapa, y la API reparte cada total de 3 h en partes iguales por hora.
-- **Fase 5:** la probabilidad de precipitación en el mapa existe solo en el ensamble ECMWF (`ecmwf_ifs025_ensemble`).
+- **Fase 5 (resuelto):** la probabilidad de precipitación está en S3 en los ensambles ECMWF (`ecmwf_ifs025_ensemble`) y GEFS (`ncep_gefs025` y `ncep_gefs05`), ver el punto 12.
 
 ## Cómo repetir las pruebas
 

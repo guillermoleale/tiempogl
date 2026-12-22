@@ -1,0 +1,57 @@
+:root {
+  --texto: #1f2933;
+  --suave: #52606d;
+  font: 16px/1.55 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--texto);
+}
+
+body {
+  margin: 0;
+  background: #f5f7fa;
+}
+
+#acerca {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  background: #fff;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+h1 {
+  font-size: 28px;
+  margin: 8px 0 12px;
+}
+
+h2 {
+  font-size: 20px;
+  margin: 28px 0 8px;
+}
+
+h3 {
+  font-size: 16px;
+  margin: 18px 0 4px;
+}
+
+p,
+li {
+  margin: 0 0 8px;
+}
+
+ul {
+  padding-left: 20px;
+}
+
+a {
+  color: #1f5fa8;
+}
+
+.volver {
+  font-size: 14px;
+}
+
+.nota {
+  color: var(--suave);
+  font-size: 14px;
+}

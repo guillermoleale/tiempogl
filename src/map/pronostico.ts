@@ -1,7 +1,8 @@
 import type { MapLibreMap } from 'maplibre-gl';
+import { ATRIBUCION_OPEN_METEO } from '../sources/atribuciones';
+import { capaDebajoDeRotulos } from './orden';
 
 const PREFIJO = 'pronostico-';
-const ATRIBUCION = 'Pronóstico: Open-Meteo (CC BY 4.0)';
 
 interface Cargada {
   readonly id: string;
@@ -74,12 +75,10 @@ export class PronosticoEnMapa {
     }
     this.contador += 1;
     const id = `${PREFIJO}${String(this.contador)}`;
-    this.mapa.addSource(id, { type: 'raster', url, attribution: ATRIBUCION });
-    // Debajo de las etiquetas del mapa base, para que los nombres se sigan leyendo.
-    const primeraEtiqueta = this.mapa.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+    this.mapa.addSource(id, { type: 'raster', url, attribution: ATRIBUCION_OPEN_METEO });
     this.mapa.addLayer(
       { id, type: 'raster', source: id, paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } },
-      primeraEtiqueta,
+      capaDebajoDeRotulos(this.mapa),
     );
     this.pendiente = { id, url };
     this.alCambiar();

@@ -466,3 +466,116 @@ legend {
 #panel-punto .u-legend .u-series > * {
   padding: 0 2px;
 }
+
+/* Aviso de fuentes con problemas, arriba al centro. */
+#estado-fuentes {
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(520px, calc(100% - 20px));
+  box-sizing: border-box;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+#estado-fuentes[hidden] {
+  display: none;
+}
+
+#estado-fuentes .fuente-con-problema {
+  border-left: 4px solid #b7791f;
+  padding-left: 8px;
+}
+
+#estado-fuentes .fuente-con-problema.caida {
+  border-left-color: #9b2c2c;
+}
+
+#estado-fuentes .titulo {
+  font-size: 13px;
+}
+
+#estado-fuentes ul {
+  margin: 2px 0;
+  padding-left: 16px;
+}
+
+#estado-fuentes .efecto {
+  color: var(--suave);
+}
+
+/* Aviso de confianza según el horizonte. */
+.confianza {
+  font-size: 12px;
+  margin-top: 2px;
+  padding-left: 6px;
+  border-left: 3px solid #cbd2d9;
+}
+
+.confianza.medio {
+  border-left-color: #e3b04b;
+}
+
+.confianza.largo {
+  border-left-color: #b7791f;
+}
+
+.nota.en-curso {
+  color: var(--texto);
+}
+
+/* Marcas de 48 h y 5 días sobre la pista de la línea de tiempo. */
+.marcas-horizonte {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.marca-horizonte {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 0;
+  margin-left: 8px;
+  border-left: 2px dotted var(--suave);
+}
+
+.marca-horizonte span {
+  position: absolute;
+  top: -20px;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: var(--suave);
+  white-space: nowrap;
+}
+
+/* Separadores de tramo en la tabla del panel. */
+#panel-punto tr.tramo th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--suave);
+  background: #f5f7fa;
+  padding: 2px 6px;
+}
+
+#panel-punto tr.tramo.fin th {
+  font-weight: 400;
+  white-space: normal;
+}
+
+#panel-punto tr.tramo.fin button {
+  margin-left: 4px;
+}
+
+#panel-punto td.sin-dato {
+  color: #9aa5b1;
+}
+
+#panel-punto .atribucion a,
+.maplibregl-ctrl-attrib a {
+  color: inherit;
+}

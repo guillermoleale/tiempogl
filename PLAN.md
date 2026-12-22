@@ -27,16 +27,19 @@ Después de la versión 1, con los mismos datos: medir cuánto acierta cada mode
 
 | Fuente | Uso | Acceso | Licencia y condiciones |
 |---|---|---|---|
-| Open-Meteo Forecast API | Números por punto, multi-modelo, horario | `api.open-meteo.com/v1/forecast`, sin key | Gratis no comercial, menos de 10.000 llamadas diarias, atribución CC BY 4.0 |
+| Open-Meteo Forecast API | Números por punto, multi-modelo, horario | `api.open-meteo.com/v1/forecast`, sin key | Gratis no comercial: menos de 10.000 llamadas diarias, 5.000 por hora y 600 por minuto, por IP. Datos CC BY 4.0, con un enlace junto a los datos |
 | Open-Meteo archivos espaciales `.om` | Capas de pronóstico en el mapa | Protocolo `om://` con la librería `@openmeteo/weather-map-layer` | Librería GPL-2.0, versión 0.3.4 fijada. Sus dependencias `@openmeteo/file-reader` y `@openmeteo/file-format-wasm` son GPL-2.0-only: el sitio compilado se distribuye bajo GPL v2 |
-| NASA GIBS | Satélite observado GOES-East | WMTS, proyección Web Mercator, sin key | Abierto, con atribución a NASA GIBS |
+| NASA GIBS | Satélite observado GOES-East | WMTS, proyección Web Mercator, sin key | No nombra una licencia; pide un reconocimiento a NASA GIBS |
+| OpenFreeMap | Mapa base | Estilo `tiles.openfreemap.org/styles/liberty`, sin key | Atribución «OpenFreeMap © OpenMapTiles Data from OpenStreetMap»; datos de OpenStreetMap bajo ODbL |
 
 ### Detalles verificados
 
 **Open-Meteo capas espaciales**
 - Metadatos de la última corrida: `https://openmeteo.s3.amazonaws.com/data_spatial/{modelo}/latest.json?variable=...`
 - Archivo de una corrida puntual: `.../data_spatial/{modelo}/YYYY/MM/DD/HHMMZ/YYYY-MM-DDTHHMM.om?variable=...`
-- `latest.json` trae `reference_time` y la lista `valid_times`. Eso alimenta la línea de tiempo y los metadatos de fidelidad.
+- `latest.json` trae `reference_time` y la lista `valid_times`. Eso alimenta la línea de tiempo y los metadatos de fidelidad. También trae `last_modified_time`, que sirve para saber si la corrida quedó vieja.
+- `in-progress.json`, al lado de `latest.json`, dice qué corrida se está publicando. Sin corrida en curso, es igual a `latest.json` (ver `docs/spike.md`, punto 13).
+- Probabilidad de precipitación: solo en los ensambles, `ecmwf_ifs025_ensemble` y `ncep_gefs05` (también `ncep_gefs025`), con pasos de 3 y 6 h y su propia corrida.
 - Selección de hora: parámetro `time_step=valid_times_N`.
 - Modelos útiles para Argentina, según la Fase 0:
   - En el mapa: `ecmwf_ifs`. GFS en dos dominios: `ncep_gfs013` para precipitación, nubosidad, temperatura y viento, y `ncep_gfs025` para CAPE y ráfagas. ICON no carga con la configuración de fábrica de la librería 0.3.4 (sus datos están en S3 como `dwd_icon_global_native`).
@@ -240,9 +243,14 @@ Sin interfaz. Páginas HTML mínimas que prueban cada fuente desde el navegador.
 ### Fase 5: fidelidad y horizonte
 
 - Atribución visible de cada fuente
-- Aviso de confianza según horizonte: hasta 48 h, de 2 a 5 días, más de 5 días
-- Más allá de 5 días, la precipitación se muestra como probabilidad
-- Estados claros para fuente caída, dato viejo o corrida en curso
+- Aviso de confianza según horizonte: hasta 48 h, de 2 a 5 días, más de 5 días. Es una regla del sitio, con cortes fijos y sin cifras de acierto
+- Más allá de 5 días, la precipitación se muestra como probabilidad:
+  - En el mapa, la del ensamble del modelo elegido: ECMWF IFS 0,25° para ECMWF y GEFS 0,5° para GFS, cada uno con su corrida. Si el ensamble no tiene una hora del modelo, se avisa y no se muestra capa
+  - En el panel, solo la de ECMWF, pedida a la API como `ecmwf_ifs`, con la corrida del `meta.json` de `ecmwf_ifs025_ensemble`. La API no da la de GFS sin mezclar modelos, y la de ICON no se pudo confirmar (ver `docs/spike.md`, punto 12)
+- Estados claros para fuente caída, dato viejo o corrida en curso:
+  - Caída: error o sin respuesta en 15 s. Si el mapa base no carga, se sigue con un fondo liso
+  - Dato viejo: sin corrida nueva en más de 1,5 veces el intervalo entre corridas; en el satélite, la última imagen tiene más de 2 h
+  - Corrida en curso: según `in-progress.json`, en el encabezado
 - Página "Acerca de los datos" con fuentes, licencias y límites
 
 **Criterio de aceptación:** con una fuente bloqueada a propósito, el sitio sigue funcionando y avisa qué falta.

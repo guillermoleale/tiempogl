@@ -1,9 +1,12 @@
 // API de pronóstico por punto de Open-Meteo y metadatos de la corrida de cada modelo.
 
-import type { VariablePronostico } from '../config';
+import type { VariablePanel } from '../config';
+import { pedirJson } from './red';
 
-const API_PRONOSTICO = 'https://api.open-meteo.com/v1/forecast';
-const API_DATOS = 'https://api.open-meteo.com/data';
+/** Servidor de la API. Las pruebas lo bloquean para simular la fuente caída. */
+export const HOST_API = 'https://api.open-meteo.com';
+const API_PRONOSTICO = `${HOST_API}/v1/forecast`;
+const API_DATOS = `${HOST_API}/data`;
 
 /** Días que se piden a la API: el máximo que acepta. Cada modelo llega hasta donde llega su corrida. */
 const DIAS_PEDIDOS = 16;
@@ -17,24 +20,39 @@ export interface CorridaApi {
    * corrida anterior, sin decirlo en la respuesta (ver docs/spike.md, punto 10).
    */
   readonly finCorrida: Date;
+  /** Cuándo la API empezó a servir esta corrida, o null si no lo dice. */
+  readonly disponible: Date | null;
+  /** Cada cuánto se espera una corrida nueva, en ms, o null si no lo dice. */
+  readonly intervaloMs: number | null;
 }
 
 interface MetaJson {
   last_run_initialisation_time?: unknown;
   data_end_time?: unknown;
+  last_run_availability_time?: unknown;
+  update_interval_seconds?: unknown;
+}
+
+function numero(valor: unknown): number | null {
+  return typeof valor === 'number' && Number.isFinite(valor) ? valor : null;
 }
 
 function segundos(valor: unknown, campo: string): Date {
-  if (typeof valor !== 'number' || !Number.isFinite(valor)) throw new Error(`meta.json sin ${campo}`);
-  return new Date(valor * 1000);
+  const n = numero(valor);
+  if (n === null) throw new Error(`meta.json sin ${campo}`);
+  return new Date(n * 1000);
 }
 
 export function parsearCorridaApi(dominio: string, json: unknown): CorridaApi {
   const datos = json as MetaJson;
+  const disponible = numero(datos.last_run_availability_time);
+  const intervalo = numero(datos.update_interval_seconds);
   return {
     dominio,
     horaCorrida: segundos(datos.last_run_initialisation_time, 'last_run_initialisation_time'),
     finCorrida: segundos(datos.data_end_time, 'data_end_time'),
+    disponible: disponible === null ? null : new Date(disponible * 1000),
+    intervaloMs: intervalo === null || intervalo <= 0 ? null : intervalo * 1000,
   };
 }
 
@@ -45,17 +63,16 @@ export function urlCorridaApi(dominio: string): string {
 
 /** Lee la corrida que sirve la API. Revalida con el servidor: el navegador no la toma de su caché sin preguntar. */
 export async function pedirCorridaApi(dominio: string): Promise<CorridaApi> {
-  const respuesta = await fetch(urlCorridaApi(dominio), { cache: 'no-cache' });
-  if (!respuesta.ok) throw new Error(`Open-Meteo respondió ${String(respuesta.status)}`);
-  return parsearCorridaApi(dominio, await respuesta.json());
+  return parsearCorridaApi(dominio, await pedirJson(urlCorridaApi(dominio), { cache: 'no-cache' }));
 }
 
 /**
  * Decimales con que la API entrega cada variable. Medido el 22/12 sobre 270
  * valores (ver docs/spike.md, punto 11).
  */
-export const DECIMALES_API: Readonly<Record<VariablePronostico, number>> = {
+export const DECIMALES_API: Readonly<Record<VariablePanel, number>> = {
   precipitation: 1,
+  precipitation_probability: 0,
   cloud_cover: 0,
   cape: 0,
   wind_gusts_10m: 1,
@@ -102,7 +119,7 @@ export interface SeriePunto {
   readonly lon: number;
   /** Horas UTC, en milisegundos. */
   readonly horas: readonly number[];
-  readonly valores: Readonly<Partial<Record<VariablePronostico, readonly (number | null)[]>>>;
+  readonly valores: Readonly<Partial<Record<VariablePanel, readonly (number | null)[]>>>;
 }
 
 interface SerieJson {
@@ -117,7 +134,7 @@ function numeroONulo(valor: unknown): number | null {
 
 export function parsearSeriePunto(
   dominio: string,
-  variables: readonly VariablePronostico[],
+  variables: readonly VariablePanel[],
   json: unknown,
 ): SeriePunto {
   const datos = json as SerieJson;
@@ -131,7 +148,7 @@ export function parsearSeriePunto(
     if (typeof t !== 'number') throw new Error(`hora de Open-Meteo no reconocida: ${String(t)}`);
     return t * 1000;
   });
-  const valores: Partial<Record<VariablePronostico, (number | null)[]>> = {};
+  const valores: Partial<Record<VariablePanel, (number | null)[]>> = {};
   for (const variable of variables) {
     const columna = hourly[variable];
     if (!Array.isArray(columna) || columna.length !== horas.length) {
@@ -142,13 +159,12 @@ export function parsearSeriePunto(
   return { dominio, lat: latitude, lon: longitude, horas, valores };
 }
 
+/** Serie de un punto. `modelo` es el nombre del modelo en el parámetro `models` de la API. */
 export async function pedirSeriePunto(
-  dominio: string,
+  modelo: string,
   lat: number,
   lon: number,
-  variables: readonly VariablePronostico[],
+  variables: readonly VariablePanel[],
 ): Promise<SeriePunto> {
-  const respuesta = await fetch(urlSeriePunto(dominio, lat, lon, variables));
-  if (!respuesta.ok) throw new Error(`Open-Meteo respondió ${String(respuesta.status)}`);
-  return parsearSeriePunto(dominio, variables, await respuesta.json());
+  return parsearSeriePunto(modelo, variables, await pedirJson(urlSeriePunto(modelo, lat, lon, variables)));
 }

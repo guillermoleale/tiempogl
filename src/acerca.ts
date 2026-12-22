@@ -1,0 +1,132 @@
+// Página «Acerca de los datos»: fuentes, licencias y límites del sitio.
+// Lo que dice de cada fuente sale de sus páginas de términos, leídas el 22/12/2026
+// (ver docs/spike.md, punto 13).
+
+import './acerca.css';
+import { ESPERA_MAXIMA_MS, FACTOR_CORRIDA_VIEJA, HORIZONTE_CORTO_H, HORIZONTE_MEDIO_H, IMAGEN_VIEJA_MS } from './config';
+import { ENLACES } from './sources/atribuciones';
+import { el } from './ui/dom';
+
+type Parte = string | Node;
+
+function enlace(texto: string, url: string): HTMLAnchorElement {
+  return el('a', { texto, atributos: { href: url } });
+}
+
+function p(...partes: Parte[]): HTMLParagraphElement {
+  return el('p', {}, partes);
+}
+
+function lista(...items: (Parte | Parte[])[]): HTMLUListElement {
+  return el(
+    'ul',
+    {},
+    items.map((item) => el('li', {}, Array.isArray(item) ? item : [item])),
+  );
+}
+
+const raiz = document.getElementById('acerca');
+if (!raiz) throw new Error('Falta el contenedor #acerca');
+
+const volver = (): HTMLParagraphElement =>
+  el('p', { clase: 'volver' }, [enlace('← Volver al mapa', import.meta.env.BASE_URL)]);
+
+const segundos = String(ESPERA_MAXIMA_MS / 1000);
+const horasImagen = String(IMAGEN_VIEJA_MS / 3_600_000);
+const factor = new Intl.NumberFormat('es-AR').format(FACTOR_CORRIDA_VIEJA);
+
+raiz.replaceChildren(
+  volver(),
+  el('h1', { texto: 'Acerca de los datos' }),
+  p(
+    'Este sitio no hace pronósticos propios: muestra los datos de las fuentes tal como llegan. ',
+    'Cada capa y cada número llevan su fuente, su modelo, la hora de la corrida y la hora de validez. ',
+    'Lo observado (el satélite) y lo pronosticado se distinguen siempre.',
+  ),
+
+  el('h2', { texto: 'Fuentes' }),
+  el('h3', { texto: 'Satélite: NASA GIBS' }),
+  p(
+    'Imágenes del satélite GOES-East (sensor ABI): infrarrojo de la banda 13 y GeoColor, una cada 10 minutos, ',
+    'servidas por ',
+    enlace('GIBS', ENLACES.gibs),
+    ' (Global Imagery Browse Services) de la NASA. Llegan con una demora de entre 20 y 60 minutos.',
+  ),
+  el('h3', { texto: 'Capas de pronóstico: archivos de Open-Meteo' }),
+  p(
+    'Archivos espaciales de ',
+    enlace('Open-Meteo', ENLACES.openMeteo),
+    ', leídos de su copia pública en Amazon S3 con la librería ',
+    enlace('@openmeteo/weather-map-layer', ENLACES.libreriaCapas),
+    '. Modelos: ECMWF IFS y GFS (0,13° y 0,25°). Para la probabilidad de lluvia, los ensambles ECMWF IFS 0,25° y GEFS 0,5°.',
+  ),
+  el('h3', { texto: 'Panel por punto: API de Open-Meteo' }),
+  p(
+    'Serie horaria de cada modelo en la celda más cercana al punto, sin corregir por altura. ',
+    'Modelos: ECMWF IFS, GFS e ICON global. El navegador le pide los datos directamente a la API.',
+  ),
+  el('h3', { texto: 'Mapa base: OpenFreeMap' }),
+  p(
+    'Calles, rutas y nombres de ',
+    enlace('OpenFreeMap', ENLACES.openFreeMap),
+    ', con el esquema de ',
+    enlace('OpenMapTiles', ENLACES.openMapTiles),
+    ' y datos de ',
+    enlace('OpenStreetMap', ENLACES.osmCopyright),
+    '.',
+  ),
+
+  el('h2', { texto: 'Licencias y atribución' }),
+  lista(
+    [
+      'Open-Meteo: los datos se ofrecen bajo la licencia ',
+      enlace('CC BY 4.0', ENLACES.ccBy4),
+      '. Open-Meteo pide un enlace junto a sus datos: está en el mapa y en el panel. ',
+      'Según sus ',
+      enlace('términos', ENLACES.openMeteoTerminos),
+      ', la API gratuita es solo para uso no comercial, con menos de 10.000 llamadas por día; un sitio sin publicidad ni suscripciones entra en ese uso. ',
+      'Los modelos vienen de servicios meteorológicos (ECMWF, NOAA, DWD y otros) con sus propias licencias, que Open-Meteo lista en su ',
+      enlace('página de licencia', ENLACES.openMeteoLicencia),
+      '.',
+    ],
+    [
+      'NASA GIBS: su ',
+      enlace('documentación', ENLACES.gibs),
+      ' no nombra una licencia y pide un reconocimiento a quienes usan sus imágenes. ',
+      'Reconocimiento: este sitio usa imágenes de los servicios GIBS (Global Imagery Browse Services) de la NASA, ',
+      'parte del sistema ESDIS (Earth Science Data and Information System).',
+    ],
+    [
+      'Mapa base: OpenFreeMap © OpenMapTiles. Los datos de OpenStreetMap están disponibles bajo la licencia ',
+      enlace('Open Database License (ODbL)', ENLACES.osmCopyright),
+      '.',
+    ],
+    'Código del sitio: GPL versión 2 o posterior. La librería de capas de Open-Meteo es GPL-2.0.',
+  ),
+
+  el('h2', { texto: 'Límites' }),
+  lista(
+    'El sitio no genera ni corrige pronósticos, y no suaviza, promedia ni mezcla fuentes. Las capas se dibujan celda por celda, sin mezclar celdas vecinas.',
+    `El aviso de confianza según el horizonte es una regla de este sitio, con cortes fijos en ${String(HORIZONTE_CORTO_H)} h y ${String(HORIZONTE_MEDIO_H / 24)} días. No mide el acierto de cada modelo.`,
+    'Más allá de 5 días, la lluvia se muestra como probabilidad de un ensamble: ECMWF IFS 0,25° para ECMWF y GEFS 0,5° para GFS. El ensamble tiene su propia corrida y puede tener pasos más largos que el modelo: si no tiene una hora, se avisa y no se muestra nada.',
+    'En el panel, la probabilidad de lluvia es solo de ECMWF. La API da la de GFS únicamente mezclada con otros modelos, y no se pudo confirmar de qué ensamble sale la de ICON.',
+    'ICON está solo en el panel: la librería del mapa no lee sus archivos.',
+    'Cada modelo se muestra hasta donde llega su última corrida. Donde el modelo da un valor cada 3 o 6 h, Open-Meteo completa las horas intermedias.',
+    'Las horas se muestran en hora de Argentina. Las corridas se nombran por su hora UTC.',
+  ),
+
+  el('h2', { texto: 'Estado de las fuentes' }),
+  p('Cuando una fuente tiene problemas, un aviso arriba del mapa dice qué falta y qué sigue funcionando:'),
+  lista(
+    `Sin respuesta: la fuente no respondió en ${segundos} s o respondió con un error. Si falla el mapa base, se sigue con un fondo liso.`,
+    `Datos viejos: no hay corrida nueva hace más de ${factor} veces el intervalo entre corridas del modelo. Para el satélite, la última imagen tiene más de ${horasImagen} h.`,
+    'Corrida en curso: si Open-Meteo está publicando una corrida más nueva que la del mapa, el encabezado lo dice.',
+  ),
+
+  el('h2', { texto: 'Privacidad' }),
+  p(
+    'Sin cookies, sin analítica y sin publicidad. El navegador pide los datos directamente a cada fuente, ',
+    'así que esas fuentes ven la dirección IP de quien visita el sitio.',
+  ),
+  volver(),
+);

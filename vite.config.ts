@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 // Las mismas cabeceras que public/_headers, para que el servidor local se comporte
@@ -8,6 +9,15 @@ export const cabecerasAislamiento = {
 };
 
 export default defineConfig({
+  // Dos páginas: el mapa y «Acerca de los datos».
+  build: {
+    rolldownOptions: {
+      input: {
+        principal: fileURLToPath(new URL('./index.html', import.meta.url)),
+        acerca: fileURLToPath(new URL('./acerca.html', import.meta.url)),
+      },
+    },
+  },
   server: { headers: cabecerasAislamiento },
   preview: { headers: cabecerasAislamiento },
   test: {

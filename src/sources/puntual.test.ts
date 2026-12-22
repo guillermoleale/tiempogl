@@ -11,6 +11,19 @@ describe('parsearCorridaApi', () => {
     expect(corrida.dominio).toBe('ecmwf_ifs');
     expect(corrida.horaCorrida.toISOString()).toBe('2026-12-22T06:00:00.000Z');
     expect(corrida.finCorrida.toISOString()).toBe('2026-12-28T07:00:00.000Z');
+    expect(corrida.disponible).toBeNull();
+    expect(corrida.intervaloMs).toBeNull();
+  });
+
+  it('lee cuándo quedó disponible la corrida y cada cuánto se espera una nueva', () => {
+    const corrida = parsearCorridaApi('ecmwf_ifs025_ensemble', {
+      last_run_initialisation_time: 1797919200,
+      data_end_time: 1798441200,
+      last_run_availability_time: 1797952020,
+      update_interval_seconds: 21600,
+    });
+    expect(corrida.disponible?.toISOString()).toBe('2026-12-22T15:07:00.000Z');
+    expect(corrida.intervaloMs).toBe(6 * 3_600_000);
   });
 
   it('falla si falta un campo', () => {

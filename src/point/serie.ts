@@ -1,7 +1,14 @@
 // Armado de la tabla del panel a partir de las series de la API. Sin DOM.
 
-import type { DominioOpenMeteo, ModeloPronostico, VariablePronostico } from '../config';
-import type { CapaPronostico } from '../layers';
+import {
+  type DominioOpenMeteo,
+  esSinDato,
+  type ModeloPronostico,
+  type SinDato,
+  type VariablePanel,
+  type VariablePronostico,
+} from '../config';
+import type { CapaPanel } from '../layers';
 import type { CorridaApi, SeriePunto } from '../sources/puntual';
 
 const MS_HORA = 3_600_000;
@@ -25,15 +32,24 @@ export function dominiosDeVariable(
   return modelos.map((m) => m.dominios[variable]);
 }
 
+/** De qué dominio sale una variable del panel en un modelo, o por qué no hay dato. */
+export function dominioDelPanel(modelo: ModeloPronostico, variable: VariablePanel): DominioOpenMeteo | SinDato {
+  return variable === 'precipitation_probability' ? modelo.probabilidadPanel : modelo.dominios[variable];
+}
+
 /** Variables que sirve cada dominio, según los modelos. Un pedido por dominio trae todas. */
-export function variablesPorDominio(modelos: readonly ModeloPronostico[]): Map<string, VariablePronostico[]> {
-  const resultado = new Map<string, VariablePronostico[]>();
+export function variablesPorDominio(modelos: readonly ModeloPronostico[]): Map<string, VariablePanel[]> {
+  const resultado = new Map<string, VariablePanel[]>();
+  const agregar = (dominio: DominioOpenMeteo, variable: VariablePanel): void => {
+    const lista = resultado.get(dominio.id) ?? [];
+    if (!lista.includes(variable)) lista.push(variable);
+    resultado.set(dominio.id, lista);
+  };
   for (const modelo of modelos) {
     for (const [variable, dominio] of Object.entries(modelo.dominios) as [VariablePronostico, DominioOpenMeteo][]) {
-      const lista = resultado.get(dominio.id) ?? [];
-      if (!lista.includes(variable)) lista.push(variable);
-      resultado.set(dominio.id, lista);
+      agregar(dominio, variable);
     }
+    if (!esSinDato(modelo.probabilidadPanel)) agregar(modelo.probabilidadPanel, 'precipitation_probability');
   }
   return resultado;
 }
@@ -45,7 +61,7 @@ export function variablesPorDominio(modelos: readonly ModeloPronostico[]): Map<s
  */
 export function valoresDeLaCorrida(
   serie: SeriePunto,
-  variable: VariablePronostico,
+  variable: VariablePanel,
   corrida: CorridaApi,
   desde: number,
 ): Map<number, number | null> {
@@ -87,7 +103,7 @@ function formato(decimales: number): Intl.NumberFormat {
 }
 
 /** Valor en la unidad mostrada de la capa, con sus decimales y coma decimal. */
-export function formatearValor(capa: CapaPronostico, valor: number): string {
+export function formatearValor(capa: CapaPanel, valor: number): string {
   return formato(capa.decimales).format(capa.aUnidadMostrada(valor));
 }
 
