@@ -6,9 +6,10 @@ Bitácora de avance por fase. La más reciente va arriba.
 
 **Criterio de aceptación cumplido:** la animación de las últimas 2 horas se reproduce y en cada cuadro la hora mostrada es la del tile.
 
-- Prueba de Playwright `e2e/linea-de-tiempo.spec.ts`. Reproduce una vuelta completa y, en cada cuadro, compara cuatro datos: la hora en la URL del tile visible, la hora del paso elegido, el texto del encabezado y el de la barra. La hora de Argentina la calcula la prueba por su cuenta (UTC−3). También exige que GIBS haya respondido 200 a algún tile de esa hora.
-- En local: pasó con 11 cuadros, de 17:10 a 18:50 UTC.
-- Contra `https://tiempogl.pages.dev`, después del despliegue del commit `7594d55`: pasó dos veces, con 11 y 10 cuadros. La carga del mapa en las mismas corridas: 861 y 991 ms.
+- Prueba de Playwright `e2e/linea-de-tiempo.spec.ts`, una vez con infrarrojo y otra con GeoColor. Reproduce una vuelta completa y, en cada cuadro, compara cuatro datos: la hora en la URL del tile visible, la hora del paso elegido, el texto del encabezado y el de la barra. La hora de Argentina la calcula la prueba por su cuenta (UTC−3). También exige que GIBS haya respondido 200 a algún tile de ese producto y esa hora.
+- Esa prueba lee lo que la app registra como tile visible; no mira la imagen del mapa. Que en cada hora quede encendida la capa con la URL de esa hora, y ninguna otra, lo prueba `src/map/satelite.test.ts` con un mapa falso. También cubre el corrimiento de la ventana y el cambio de capa. Si se invierte la condición de opacidad, fallan 5 de sus 6 casos.
+- En local: infrarrojo con 11 cuadros (17:20 a 19:00 UTC) y GeoColor con 9 (17:20 a 18:40 UTC).
+- Contra `https://tiempogl.pages.dev`, desplegado el commit `fd99a40`: infrarrojo con 11 cuadros y GeoColor con 9. Carga del mapa: 865 ms. Antes, con el commit `7594d55`, la prueba del infrarrojo había pasado dos veces, con 11 y 10 cuadros.
 - Revisado en Chrome: infrarrojo y GeoColor, leyenda, animación, un paso de pronóstico y el indicador de la última imagen.
 
 Qué se hizo:
@@ -28,6 +29,7 @@ Para después:
 
 - Avisar en el encabezado cuando faltan tiles en la imagen visible. Hoy la zona se ve vacía, sin aviso.
 - El tramo observado ocupa cerca del 10 % del ancho de la barra, porque cada paso tiene el mismo ancho y el pronóstico tiene más de 100.
+- Cada cambio entre infrarrojo y GeoColor vuelve a pedir DescribeDomains y descarta las horas de la otra capa. Alternar rápido consulta GIBS más seguido que cada 10 min.
 
 ## Fase 1: esqueleto y despliegue · cerrada el 22/12/2026
 
