@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MODELOS } from '../config';
+import { urlArchivo } from '../sources/openmeteo';
 import { CAPAS_PRONOSTICO } from './index';
 import { leerUrlCapaOm, seMuestraPorHora, urlCapaOm } from './om';
 import { pronosticoRafagas } from './pronostico-rafagas';
@@ -7,7 +8,7 @@ import { pronosticoRafagas } from './pronostico-rafagas';
 const horas = ['2026-12-26T05:00Z', '2026-12-26T06:00Z', '2026-12-26T09:00Z', '2026-12-26T15:00Z'].map(
   (h) => new Date(h),
 );
-const archivo = 'https://openmeteo.s3.amazonaws.com/data_spatial/ecmwf_ifs/2026/12/22/1200Z/2026-12-26T0900.om';
+const archivo = urlArchivo('ecmwf_ifs', new Date('2026-12-22T12:00Z'), new Date('2026-12-26T09:00Z'));
 
 describe('URL om:// de una capa', () => {
   it('lleva la variable y la duración del paso que termina en esa hora', () => {

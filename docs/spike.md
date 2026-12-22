@@ -156,6 +156,7 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
 
 1. **Versión de la librería.** `@openmeteo/weather-map-layer` va por la **0.3.4**, no por la 0.0.x. Quedó fijada en `spike/package.json`. Trae `maplibre-gl` ^6.5.0 como dependencia. Se probó con `maplibre-gl` 6.23.1 (BSD-3-Clause).
 2. **Licencia de la librería.** El archivo `LICENSE` es el texto de la GPL v2 y el README dice «GNU General Public License v2.0». No hay campo `license` en `package.json` ni encabezados SPDX, así que no se sabe si es «solo v2» o «v2 o posterior». Si es solo v2, el sitio no puede ir bajo GPL-3.0. GPL-2.0-or-later sirve en los dos casos. Se decide en la Fase 1.
+   - Resuelto en la Fase 3: las dependencias de la librería `@openmeteo/file-reader` y `@openmeteo/file-format-wasm` declaran `GPL-2.0-only` en su `package.json`. El código propio sigue bajo GPL-2.0-or-later; el sitio compilado, que las incluye, se distribuye bajo GPL v2.
 3. **Precipitación en el mapa en mm/h.** La librería divide la lluvia acumulada en cada paso por la duración del paso. Probado con lluvia real, leyendo la capa en la celda que usa la API:
    - Paso horario, 22/12 18Z, en -29,0 -58,5: capa 2,20 mm/h, API 2,2 mm. La API da 18,9 mm a las 17Z, así que no hay corrimiento de una hora.
    - Paso de 3 h, 26/12 06Z (+96 h), en -31,5 -56,0: capa 22,53 mm/h. La API repite 22,5 mm en las 04, 05 y 06Z: reparte el total de las 3 h en partes iguales.

@@ -72,6 +72,8 @@ class App {
   private urlPronosticoPedida: string | null = null;
   private avisoPronostico: string | null = null;
   private esperaPronostico: ReturnType<typeof setTimeout> | null = null;
+  /** Se están pidiendo las horas del dominio recién elegido. */
+  private cargandoDominio = false;
   private readonly escalas = new Map<string, EscalaGibs>();
   private errorGibs: string | null = null;
   private errorEscala: string | null = null;
@@ -149,8 +151,13 @@ class App {
     this.modelo = modelo;
     this.capaPronostico = capa;
     // Primero las horas del dominio nuevo: con un eje sin pronóstico se perdería la hora elegida.
+    // Mientras llegan, el encabezado ya avisa que la capa elegida está cargando.
+    this.cargandoDominio = true;
+    this.dibujar();
     await this.pedirDominio(this.dominio.id);
-    if (this.modelo === modelo && this.capaPronostico === capa) this.reconstruir();
+    if (this.modelo !== modelo || this.capaPronostico !== capa) return;
+    this.cargandoDominio = false;
+    this.reconstruir();
   }
 
   private async pedirGibs(): Promise<void> {
@@ -316,7 +323,9 @@ class App {
         capaElegida: this.capaPronostico,
         dominioElegido: this.dominio,
         visible,
-        cargando: this.urlPronosticoPedida !== null && this.pronostico.urlVisible !== this.urlPronosticoPedida,
+        cargando:
+          this.cargandoDominio ||
+          (this.urlPronosticoPedida !== null && this.pronostico.urlVisible !== this.urlPronosticoPedida),
         aviso:
           this.avisoPronostico ?? (errorCapa === null ? null : `No se pudo cargar la capa de pronóstico: ${errorCapa}`),
       },

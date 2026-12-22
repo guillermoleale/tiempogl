@@ -25,7 +25,7 @@ Región inicial: Rosario y alrededores. El diseño no debe impedir extenderlo a 
 | Fuente | Uso | Acceso | Licencia y condiciones |
 |---|---|---|---|
 | Open-Meteo Forecast API | Números por punto, multi-modelo, horario | `api.open-meteo.com/v1/forecast`, sin key | Gratis no comercial, menos de 10.000 llamadas diarias, atribución CC BY 4.0 |
-| Open-Meteo archivos espaciales `.om` | Capas de pronóstico en el mapa | Protocolo `om://` con la librería `@openmeteo/weather-map-layer` | Librería GPL-2.0 (sin aclarar si «o posterior»), versión 0.3.4 fijada |
+| Open-Meteo archivos espaciales `.om` | Capas de pronóstico en el mapa | Protocolo `om://` con la librería `@openmeteo/weather-map-layer` | Librería GPL-2.0, versión 0.3.4 fijada. Sus dependencias `@openmeteo/file-reader` y `@openmeteo/file-format-wasm` son GPL-2.0-only: el sitio compilado se distribuye bajo GPL v2 |
 | NASA GIBS | Satélite observado GOES-East | WMTS, proyección Web Mercator, sin key | Abierto, con atribución a NASA GIBS |
 
 ### Detalles verificados

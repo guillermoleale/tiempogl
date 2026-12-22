@@ -13,8 +13,12 @@ Bitácora de avance por fase. La más reciente va arriba.
   También comprueba que la duración del paso en la URL sea la de `latest.json`, que la leyenda sea la de la capa y que el centro del mapa cambie de una hora a la siguiente.
 - ECMWF IFS con temperatura: las tres primeras horas del pronóstico y una con paso de 3 h (26/12 09Z), y la vuelta a lo observado sin capa de pronóstico. GFS con ráfagas, de GFS 0,25°: dos horas seguidas.
 - Pasó en local y contra `https://tiempogl.pages.dev` con el commit `027ab00`. Las pruebas de las Fases 1 y 2 siguen pasando; la carga del mapa dio 550 ms en local y 960 ms en Pages.
-- Revisado en Chrome, mirando el mapa: las cinco capas con ECMWF IFS y la opacidad. Con GFS, precipitación y CAPE se revisaron por el encabezado, sin captura. El cambio de modelo conserva la hora elegida; antes volvía a lo observado y se corrigió.
-- Unidades confirmadas contra la API por punto: en GFS coincidieron las 10 comparaciones, con las ráfagas en m/s. En ECMWF coincidieron al comparar la misma corrida (ver el hallazgo de abajo).
+- Revisado en Chrome, mirando el mapa: las cinco capas con ECMWF IFS y con GFS, y la opacidad. Dos fallas encontradas así quedaron corregidas:
+  - al cambiar de modelo, la línea de tiempo volvía a lo observado;
+  - mientras llegaban las horas del modelo nuevo, el encabezado mostraba la capa anterior sin decir «Cargando…».
+- Unidades comparadas con la API por punto, el 23/12 00Z en Rosario y Córdoba:
+  - En GFS coincidieron las 10 comparaciones (las cinco variables), con las ráfagas en m/s.
+  - En ECMWF, con la misma corrida (06Z), coincidieron CAPE en los dos puntos y temperatura en Rosario. Precipitación, nubosidad y ráfagas de ECMWF solo se compararon entre corridas distintas, porque la API seguía en la 06Z; no confirman ni descartan nada.
 
 Qué se hizo:
 
@@ -28,10 +32,10 @@ Qué se hizo:
 - La línea de tiempo usa las horas de `latest.json` del dominio de la capa elegida. Cada dominio se consulta como máximo cada 60 min.
 - Tiempos medidos en Chrome: la primera hora de ECMWF tarda de 8 a 10 s; GFS, de 3 a 4 s.
 
-Hallazgos de las fuentes, anotados en `docs/spike.md`:
+Hallazgos, anotados en `docs/spike.md`:
 
 - La API por punto y S3 pueden estar en corridas distintas. A las 19:50 UTC, S3 tenía la 12Z de ECMWF y la API seguía en la 06Z. La API no dice qué corrida usa. Es un dato para la Fase 4.
-- Las dependencias `@openmeteo/file-reader` y `@openmeteo/file-format-wasm` son GPL-2.0-only. El código del sitio sigue siendo GPL-2.0-or-later, pero el sitio compilado se distribuye bajo GPL v2. Quedó anotado en el README.
+- Las dependencias `@openmeteo/file-reader` y `@openmeteo/file-format-wasm` son GPL-2.0-only. El código del sitio sigue siendo GPL-2.0-or-later, pero el sitio compilado se distribuye bajo GPL v2. También quedó en el README y en PLAN.md.
 
 Decisiones del plan aprobado:
 
