@@ -34,6 +34,11 @@ const CASOS: readonly Caso[] = [
 
 const MODOS: readonly Modo[] = ['rechazada', 'sin respuesta'];
 
+/** Un texto fijo, listo para usar dentro de una expresión regular. */
+function escaparRegex(texto: string): string {
+  return texto.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+}
+
 /** Un tile de GIBS con la hora en la ruta, como los pide la capa de satélite. */
 const TILE_GIBS = /\/default\/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\/.+\.png$/;
 
@@ -80,7 +85,7 @@ async function verPronostico(page: Page, contexto: BrowserContext): Promise<void
   const hora = (await encabezado.getAttribute('data-hora-utc')) ?? '';
   await expect(encabezado).toHaveAttribute('data-validez-utc', hora, { timeout: 60_000 });
   await expect(encabezado).toHaveAttribute('data-cargando', 'no');
-  await expect(page.locator('html')).toHaveAttribute('data-capa-om', /^om:\/\/https:\/\/openmeteo\.s3\.amazonaws\.com\//);
+  await expect(page.locator('html')).toHaveAttribute('data-capa-om', new RegExp(`^om://${escaparRegex(HOST_S3)}/`));
   await archivo;
 }
 

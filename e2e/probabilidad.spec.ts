@@ -106,7 +106,10 @@ test.describe('probabilidad de lluvia más allá de 5 días', () => {
       if (sinArchivo !== undefined) {
         await rango.fill(String(indices.get(sinArchivo)));
         await expect(encabezado).toHaveAttribute('data-hora-utc', iso(sinArchivo));
-        await expect(encabezado.locator('.aviso')).toContainText('no tiene datos para esta hora');
+        const ultimaEnsamble = ensamble.horasValidez.at(-1)?.getTime() ?? 0;
+        await expect(encabezado.locator('.aviso')).toContainText(
+          sinArchivo > ultimaEnsamble ? 'no hay probabilidad de lluvia para esta hora' : 'no tiene datos para esta hora',
+        );
         await expect(page.locator('html')).toHaveAttribute('data-capa-om', '');
       }
       test.info().annotations.push({

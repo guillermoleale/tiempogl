@@ -42,7 +42,7 @@ import {
 import { mensajeError } from './sources/red';
 import { BarraTiempo } from './timeline/control';
 import { armarEje, buscarPasoCercano, type Eje, indiceUltimaImagen, type Paso, type PasoPronostico } from './timeline/eje';
-import { formatearDistancia, formatearFechaUtc, formatearHora } from './timeline/formato';
+import { formatearDiaHora, formatearDistancia, formatearFechaUtc, formatearHora } from './timeline/formato';
 import { marcasHorizonte, tramoHorizonte } from './timeline/horizonte';
 import { dibujarEncabezado, type PronosticoVisible } from './ui/encabezado';
 import { dibujarEstadoFuentes } from './ui/estado';
@@ -349,8 +349,12 @@ class App {
       return null;
     }
     if (efectiva.ensamble && !meta.horasValidez.some((h) => h.getTime() === paso.hora.getTime())) {
-      // El eje sigue las horas del modelo elegido; el ensamble puede tener pasos más largos.
-      this.avisoPronostico = `${dominio.nombre} no tiene datos para esta hora: elegí una hora vecina para ver la probabilidad de lluvia.`;
+      // El eje sigue las horas del modelo elegido; el ensamble puede tener pasos más largos o terminar antes.
+      const ultima = meta.horasValidez.at(-1) ?? null;
+      this.avisoPronostico =
+        ultima !== null && paso.hora > ultima
+          ? `La corrida de ${dominio.nombre} llega hasta el ${formatearDiaHora(ultima)}: no hay probabilidad de lluvia para esta hora.`
+          : `${dominio.nombre} no tiene datos para esta hora: elegí una hora vecina para ver la probabilidad de lluvia.`;
       return null;
     }
     this.avisoPronostico = null;
