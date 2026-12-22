@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Fase 0 · capa om:// de Open-Meteo</title>
+  <link rel="stylesheet" href="./node_modules/maplibre-gl/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="./estilos.css">
+</head>
+<body>
+  <div id="mapa"></div>
+  <div id="panel"><h1>Capa om:// sobre MapLibre</h1></div>
+  <!--
+    Parámetros: ?modelo=ecmwf_ifs  &variable=precipitation  &paso=ahora|N  &base=0
+    En consola: await probarPaneo()  mide tareas largas durante un recorrido fijo.
+  -->
+  <script type="module">
+    import { maplibregl, crearMapa, anotar, parametro, errores, medirTareasLargas, paneo } from './comun.js';
+    import { OM_S3, API_PUNTO, ROSARIO } from './fuentes.js';
+    import * as OM from './node_modules/@openmeteo/weather-map-layer/dist/index.mjs';
+
+    const modelo = parametro('modelo', 'ecmwf_ifs');
+    const variable = parametro('variable', 'precipitation');
+    anotar('modelo', modelo);
+    anotar('variable', variable);
+
+    // Metadatos de la corrida: los mismos que usa la librería para resolver latest.json.
+    let meta = null;
+    const r = await fetch(`${OM_S3}/${modelo}/latest.json`);
+    if (r.ok) {
+      meta = await r.json();
+      anotar('corrida', meta.reference_time);
+      anotar('validTimes', `${meta.valid_times.length} (${meta.valid_times[0]} → ${meta.valid_times.at(-1)})`);
+      anotar('variableEnArchivo', String(meta.variables.includes(variable)));
+    } else {
+      anotar('latest.json', `HTTP ${r.status} (la librería puede resolverlo desde el modelo base)`);
+    }
+
+    let paso = parametro('paso', 'ahora');
+    if (paso === 'ahora' && meta) {
+      const ahora = Date.now();
+      paso = meta.valid_times.reduce(
+        (mejor, t, i) => (Math.abs(Date.parse(t) - ahora) < Math.abs(Date.parse(meta.valid_times[mejor]) - ahora) ? i : mejor),
+        0,
+      );
+    } else if (paso === 'ahora') {
+      paso = 0;
+    }
+    paso = Number(paso);
+    const horaValidez = meta?.valid_times[paso];
+    anotar('paso', paso);
+    anotar('horaValidezUTC', horaValidez ?? '(sin metadatos)');
+
+    const omUrl = `${OM_S3}/${modelo}/latest.json?variable=${variable}&time_step=valid_times_${paso}`;
+    anotar('omUrl', omUrl);
+
+    maplibregl.addProtocol('om', OM.omProtocol);
+    const map = crearMapa({ base: parametro('base', '1') !== '0', zoom: 5 });
+
+    const agregar = () => {
+      map.addSource('om', { type: 'raster', url: 'om://' + omUrl, attribution: 'Pronóstico: Open-Meteo (CC BY 4.0)' });
+      map.addLayer({ id: 'om', type: 'raster', source: 'om', paint: { 'raster-opacity': 0.75 } });
+    };
+    if (map.isStyleLoaded()) agregar(); else map.once('load', agregar);
+
+    const t0 = performance.now();
+    map.once('idle', async () => {
+      anotar('msHastaIdle', Math.round(performance.now() - t0));
+      // Valor de la capa en Rosario, leído con la misma lógica que dibuja los tiles.
+      for (const url of [omUrl, 'om://' + omUrl]) {
+        try {
+          const v = await OM.getValueFromLatLong(ROSARIO.lat, ROSARIO.lon, url, map.getZoom());
+          anotar('valorCapaRosario', { url: url.slice(0, 5), ...v });
+          break;
+        } catch (e) {
+          anotar('valorCapaRosarioError', `${url.slice(0, 5)}: ${e.message}`);
+        }
+      }
+      // Mismo modelo, variable y hora en la API por punto.
+      if (horaValidez) {
+        const h = horaValidez.slice(0, 13) + ':00';
+        const q = new URLSearchParams({
+          latitude: ROSARIO.lat, longitude: ROSARIO.lon, hourly: variable, models: modelo,
+          timezone: 'GMT', start_hour: h, end_hour: h,
+        });
+        try {
+          const api = await (await fetch(`${API_PUNTO}?${q}`)).json();
+          const serie = Object.entries(api.hourly ?? {}).find(([k]) => k !== 'time');
+          anotar('valorApiRosario', { hora: api.hourly?.time?.[0], clave: serie?.[0], valor: serie?.[1]?.[0], unidad: Object.values(api.hourly_units ?? {})[1], celda: [api.latitude, api.longitude] });
+        } catch (e) {
+          anotar('valorApiRosarioError', e.message);
+        }
+      }
+      anotar('listo', `errores=${errores().length}`);
+    });
+
+    window.map = map;
+    window.OM = OM;
+    window.probarPaneo = async () => {
+      const r = await medirTareasLargas(() => paneo(map));
+      anotar('paneo', r);
+      return r;
+    };
+  </script>
+</body>
+</html>

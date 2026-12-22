@@ -1,0 +1,13 @@
+{
+  "name": "tiempogl-spike",
+  "private": true,
+  "description": "Fase 0: páginas mínimas para verificar las fuentes de datos",
+  "type": "module",
+  "scripts": {
+    "serve": "node serve.mjs"
+  },
+  "dependencies": {
+    "@openmeteo/weather-map-layer": "0.3.4",
+    "maplibre-gl": "6.23.1"
+  }
+}

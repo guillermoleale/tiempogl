@@ -1,0 +1,241 @@
+# Plan de desarrollo: sitio de pronóstico y tormentas
+
+Versión 1 · 22/12/2026 · Para desarrollar con Claude Code
+
+## 1. Objetivo
+
+Sitio web personal, publicable y sin publicidad, que muestre en un mapa:
+
+- Lo observado: imágenes satelitales recientes de nubes y tormentas
+- Lo pronosticado: campos de modelos numéricos, hora por hora, hasta el máximo horizonte disponible
+- Los números: serie horaria de cualquier punto al hacer clic, con varios modelos lado a lado
+
+Región inicial: Rosario y alrededores. El diseño no debe impedir extenderlo a toda Argentina.
+
+## 2. Principios de diseño
+
+1. **Integrar, no modelar.** No se generan pronósticos propios. Se muestran fuentes existentes.
+2. **Fiel a los datos.** Sin suavizados ni mezclas propias. Cada capa indica fuente, modelo, hora de corrida y hora de validez.
+3. **Observado y pronosticado nunca se confunden.** La línea de tiempo marca el corte en "ahora".
+4. **El horizonte se comunica.** A más horas, menos certeza, y la interfaz lo dice.
+5. **Sin backend en la versión 1.** Sitio estático. El backend es una fase opcional posterior.
+
+## 3. Fuentes de datos
+
+| Fuente | Uso | Acceso | Licencia y condiciones |
+|---|---|---|---|
+| Open-Meteo Forecast API | Números por punto, multi-modelo, horario | `api.open-meteo.com/v1/forecast`, sin key | Gratis no comercial, menos de 10.000 llamadas diarias, atribución CC BY 4.0 |
+| Open-Meteo archivos espaciales `.om` | Capas de pronóstico en el mapa | Protocolo `om://` con la librería `@openmeteo/weather-map-layer` | Librería GPL-2.0 (sin aclarar si «o posterior»), versión 0.3.4 fijada |
+| NASA GIBS | Satélite observado GOES-East | WMTS, proyección Web Mercator, sin key | Abierto, con atribución a NASA GIBS |
+
+### Detalles verificados
+
+**Open-Meteo capas espaciales**
+- Metadatos de la última corrida: `https://openmeteo.s3.amazonaws.com/data_spatial/{modelo}/latest.json?variable=...`
+- Archivo de una corrida puntual: `.../data_spatial/{modelo}/YYYY/MM/DD/HHMMZ/YYYY-MM-DDTHHMM.om?variable=...`
+- `latest.json` trae `reference_time` y la lista `valid_times`. Eso alimenta la línea de tiempo y los metadatos de fidelidad.
+- Selección de hora: parámetro `time_step=valid_times_N`.
+- Modelos útiles para Argentina, según la Fase 0:
+  - En el mapa: `ecmwf_ifs`. GFS en dos dominios: `ncep_gfs013` para precipitación, nubosidad, temperatura y viento, y `ncep_gfs_seamless` (o `ncep_gfs025`) para CAPE y ráfagas. ICON no carga con la configuración de fábrica de la librería 0.3.4 (sus datos están en S3 como `dwd_icon_global_native`).
+  - En la API por punto: `ecmwf_ifs`, `ncep_gfs_seamless` y `dwd_icon_seamless`.
+- Variables disponibles: `precipitation`, `cloud_cover`, `cape`, `temperature_2m`, viento en componentes o velocidad y dirección.
+- Soporta escalas de color propias, contornos y flechas de viento.
+- **No usar** `data-spatial.open-meteo.com`: solo acepta peticiones desde localhost o dominios de Open-Meteo. Usar el bucket S3.
+- Sin cabeceras de aislamiento de origen cruzado (COOP y COEP), el desplazamiento del mapa bloquea el hilo principal. El hosting tiene que permitir cabeceras propias.
+
+**NASA GIBS**
+- Capas GOES-East: `GOES-East_ABI_Band13_Clean_Infrared`, `GOES-East_ABI_GeoColor`, `GOES-East_ABI_Air_Mass`
+- Resolución 2 km, paso de 10 minutos, historial móvil de 90 días
+- Demora medida en la Fase 0: de 19 a 57 min según la capa. La última hora se lee de DescribeDomains, no de `GetCapabilities`
+- Disponible en Web Mercator (EPSG:3857)
+
+**Open-Meteo API por punto**
+- Variables horarias a pedir: `precipitation`, `precipitation_probability`, `cape`, `wind_gusts_10m`, `wind_speed_10m`, `wind_direction_10m`, `temperature_2m`, `cloud_cover`, `weather_code`
+- Varios modelos en una sola llamada con el parámetro `models`
+- ECMWF se entrega interpolado a paso horario hasta 15 días
+
+### Supuestos a confirmar en la Fase 0
+
+Resultado en `docs/spike.md`. Los supuestos 1, 2, 3, 5 y 6 quedaron confirmados; el 2 falta repetirlo desde Cloudflare Pages. El 4 quedó confirmado para la API y refutado en parte para el mapa.
+
+- Patrón exacto de URL de tiles de GIBS con hora subdiaria, y demora real respecto del tiempo real
+- Que GIBS y el bucket S3 de Open-Meteo respondan con CORS desde un dominio propio
+- Que las capas de GIBS se puedan cargar con COEP activado
+- Nombres exactos de modelos en el parámetro `models` de la API por punto
+- Si el límite de 10.000 llamadas se cuenta por IP del visitante o por sitio
+- Mapa base libre y sin key (candidato: OpenFreeMap)
+
+## 4. Arquitectura
+
+```
+Navegador
+ ├─ MapLibre GL JS
+ │   ├─ mapa base vectorial
+ │   ├─ capa satélite      ← tiles WMTS de NASA GIBS
+ │   └─ capas pronóstico   ← protocolo om:// sobre archivos .om en S3
+ ├─ línea de tiempo        ← valid_times de latest.json + pasos de 10 min de GIBS
+ └─ panel numérico         ← Open-Meteo Forecast API por punto
+Hosting estático con cabeceras COOP y COEP
+```
+
+**Stack**
+- Vite + TypeScript, sin framework de UI
+- MapLibre GL JS
+- `@openmeteo/weather-map-layer`
+- uPlot para los gráficos de series
+- Vitest para lógica, Playwright para una prueba de humo
+- Sin base de datos, sin cuentas, sin cookies, sin analítica de terceros
+
+**Estructura de carpetas**
+
+```
+src/
+  map/        inicialización del mapa y registro de capas
+  layers/     una definición por capa: fuente, escala, leyenda, unidades
+  timeline/   eje de tiempo unificado
+  point/      consulta por punto, tabla y gráfico
+  sources/    clientes de Open-Meteo y GIBS
+  ui/         controles, leyendas, estados de error
+docs/
+  spike.md    resultados de la Fase 0
+  estado.md   bitácora de avance por fase
+```
+
+## 5. Fases
+
+Cada fase es una sesión de Claude Code, termina con un commit y con `docs/estado.md` actualizado.
+
+### Fase 0: verificación de fuentes
+
+Sin interfaz. Páginas HTML mínimas que prueban cada fuente desde el navegador.
+
+- Cargar una capa GIBS de GOES-East sobre MapLibre con hora subdiaria
+- Cargar una capa `om://` de precipitación de `ecmwf_ifs` centrada en Rosario
+- Probar ambas con COOP y COEP activados
+- Llamar a la API por punto con tres modelos
+- Medir demora de GIBS: diferencia entre la hora actual y el último tile disponible
+- Probar un mapa base libre
+
+**Entregable:** `docs/spike.md` con qué funcionó, qué no y qué URLs quedaron confirmadas.
+
+**Criterio de aceptación:** cada supuesto de la sección 3 queda marcado como confirmado o refutado.
+
+**Decisión de salida:** si `om://` no funciona bien, se pasa al plan B de la sección 6 antes de seguir.
+
+### Fase 1: esqueleto y despliegue
+
+- Proyecto Vite + TypeScript, lint y pruebas configuradas
+- Mapa centrado en Rosario (-32.95, -60.65), zoom regional
+- Repositorio privado en GitHub con `LICENSE` GPL
+- Proyecto en Cloudflare Pages conectado al repositorio, con despliegue automático en cada push
+- Archivo `public/_headers` con COOP y COEP
+
+**Criterio de aceptación:** el mapa vacío carga en la URL de Cloudflare Pages en menos de 3 segundos y la respuesta trae las cabeceras COOP y COEP.
+
+### Fase 2: línea de tiempo y satélite
+
+- Eje de tiempo único: de -2 h a "ahora" en pasos de 10 min, luego pasos horarios hacia adelante
+- Marca visual del corte entre observado y pronosticado
+- Capa satélite infrarrojo y GeoColor, con reproducción animada del tramo observado
+- Indicador de la hora de la última imagen disponible
+
+**Criterio de aceptación:** se puede reproducir la animación de las últimas 2 horas y la hora mostrada coincide con la del tile.
+
+### Fase 3: capas de pronóstico
+
+- Precipitación, nubosidad, CAPE, ráfagas, temperatura
+- Selector de modelo, con ECMWF IFS por defecto
+- Leyenda con unidades para cada capa
+- Control de capas: una capa de campo a la vez, opacidad regulable
+- Horizonte máximo tomado de `valid_times`, no fijado en el código
+
+**Criterio de aceptación:** al mover la línea de tiempo hacia adelante, la capa cambia y el encabezado muestra modelo, corrida y hora de validez correctos.
+
+### Fase 4: panel numérico
+
+- Clic en el mapa: panel con la serie horaria del punto
+- Tabla y gráfico, con los modelos lado a lado
+- Panel fijo para Rosario
+- Caché en memoria por punto y por corrida, para no repetir llamadas
+- Los valores del panel y los de la capa deben coincidir para el mismo modelo y hora
+
+**Criterio de aceptación:** una prueba automática compara el valor del panel con el de la API para un punto y hora dados.
+
+### Fase 5: fidelidad y horizonte
+
+- Atribución visible de cada fuente
+- Aviso de confianza según horizonte: hasta 48 h, de 2 a 5 días, más de 5 días
+- Más allá de 5 días, la precipitación se muestra como probabilidad
+- Estados claros para fuente caída, dato viejo o corrida en curso
+- Página "Acerca de los datos" con fuentes, licencias y límites
+
+**Criterio de aceptación:** con una fuente bloqueada a propósito, el sitio sigue funcionando y avisa qué falta.
+
+### Fase 6: publicación
+
+- Publicación en `tiempo.guillermoleale.com`, o en la ruta elegida
+- Repositorio pasa a público, previa revisión del historial
+- Enlace al código fuente en el pie del sitio
+- Diseño usable en celular
+- Revisión de licencias y de límites de uso
+- Prueba de humo con Playwright en el flujo completo
+
+### Fase 7 (opcional): backend liviano
+
+Solo si la versión 1 queda corta. Un proceso periódico que genera capas extra:
+
+- Descargas eléctricas del GLM de GOES-19
+- Tasa de lluvia estimada por satélite
+- Pronóstico WRF de alta resolución del SMN, publicado como dato abierto en AWS
+
+## 6. Riesgos
+
+| Riesgo | Impacto | Mitigación |
+|---|---|---|
+| `weather-map-layer` está en 0.x (0.3.4) y puede cambiar | Capas de pronóstico rotas tras una actualización | Fijar versión exacta. Aislar su uso en `src/layers/` |
+| La librería es GPL-2.0 | Publicar el sitio obliga a licenciar el código de forma compatible | Resuelto: el sitio se publica bajo GPL y el repositorio se abre en el release |
+| COEP bloquea recursos externos sin cabeceras adecuadas | Satélite o mapa base no cargan | Se prueba en la Fase 0 |
+| GIBS llega con demora | La imagen "actual" puede tener decenas de minutos | Mostrar siempre la hora real de la imagen. Fase 7 si hace falta más |
+| Open-Meteo gratis es solo no comercial | Limita monetizar a futuro | Sitio sin publicidad. Plan pago o instancia propia si cambia el uso |
+| Sin radar ni rayos en la versión 1 | Menos detalle en tormentas en curso | Fase 7 |
+
+**Plan B para las capas de pronóstico:** pedir a la API por punto una grilla regular sobre la región (la API acepta varias coordenadas por llamada) y dibujarla en el navegador como capa interpolada. Menos resolución, sin dependencia GPL.
+
+## 7. Decisiones
+
+### Tomadas
+
+- **Licencia:** el código del sitio se publica bajo GPL. Se agrega el archivo `LICENSE` desde la Fase 1.
+- **Hosting:** Cloudflare Pages, plan gratuito, conectado al repositorio de GitHub. Las cabeceras COOP y COEP van en un archivo `public/_headers`.
+- **Repositorio:** privado en GitHub hasta el release. Pasa a público en la Fase 6, junto con la publicación del sitio.
+
+### Consecuencias
+
+- Hasta el release, la URL de prueba no se difunde. Si hace falta mostrarla a alguien, se protege con Cloudflare Access.
+- El paso a público incluye revisar el historial de commits para que no haya secretos ni datos personales.
+- El pie del sitio enlaza al repositorio a partir del release.
+
+- **Dominio:** el sitio vive dentro de guillermoleale.com. Opción por defecto: subdominio `tiempo.guillermoleale.com` apuntado a Cloudflare Pages con un registro CNAME.
+- **Modelo por defecto:** ECMWF IFS (`ecmwf_ifs`). GFS e ICON quedan como alternativas en el selector y en la comparación del panel numérico.
+
+### Consecuencias del dominio
+
+- El DNS de guillermoleale.com ya está en Cloudflare (registrador GoDaddy). El subdominio se agrega como dominio personalizado desde el proyecto de Pages y Cloudflare crea el registro solo, siempre que el proyecto esté en la misma cuenta que la zona.
+- El subdominio no toca el sitio actual de guillermoleale.com ni su hosting.
+- Si se prefiere una ruta (`guillermoleale.com/tiempo`), hace falta que el sitio principal reenvíe esa ruta al proyecto, que las cabeceras COOP y COEP se apliquen ahí y que Vite se compile con `base: '/tiempo/'`. Para no cerrar esa puerta, el código usa siempre rutas relativas a `import.meta.env.BASE_URL`.
+
+### Abiertas
+
+1. **Subdominio o ruta.** Se confirma en la Fase 6. Hasta entonces se usa la URL de Cloudflare Pages.
+2. **Nombre visible del sitio.**
+
+## 8. Cómo trabajarlo con Claude Code
+
+- Copiar `PLAN.md` y `CLAUDE.md` a la raíz del repositorio vacío.
+- Una fase por sesión. Empezar cada una en modo plan y aprobar el plan antes de que escriba código.
+- No avanzar de fase sin cumplir el criterio de aceptación.
+- Al cerrar cada fase: commit, actualización de `docs/estado.md` y, si algo del plan cambió, corrección de este archivo.
+
+**Primer mensaje sugerido**
+
+> Leé PLAN.md y CLAUDE.md. Ejecutá solo la Fase 0. Antes de escribir código, mostrame el plan de las pruebas que vas a hacer. Al terminar, escribí docs/spike.md y decime qué supuestos quedaron refutados.

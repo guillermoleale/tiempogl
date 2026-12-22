@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Fase 0 · pruebas de fuentes</title>
+</head>
+<body style="font: 15px/1.5 system-ui, sans-serif; max-width: 60ch; margin: 2rem auto;">
+  <h1>Fase 0: pruebas de fuentes</h1>
+  <p>Modo de este puerto: <code id="modo"></code> · <code>crossOriginIsolated</code> = <code id="coi"></code></p>
+  <ul>
+    <li><a href="./gibs.html?capa=ir">GIBS infrarrojo (última imagen)</a></li>
+    <li><a href="./gibs.html?capa=geocolor">GIBS GeoColor (última imagen)</a></li>
+    <li><a href="./gibs.html?capa=airmass">GIBS Air Mass (última imagen)</a></li>
+    <li><a href="./om.html?modelo=ecmwf_ifs&amp;variable=precipitation">om:// precipitación ECMWF IFS</a></li>
+    <li><a href="./om.html?modelo=ecmwf_ifs&amp;variable=temperature_2m">om:// temperatura ECMWF IFS</a></li>
+  </ul>
+  <p>Puertos: 8410 require-corp · 8411 credentialless · 8412 sin aislamiento.</p>
+  <script>
+    document.getElementById('coi').textContent = String(window.crossOriginIsolated);
+    document.getElementById('modo').textContent = location.port;
+  </script>
+</body>
+</html>

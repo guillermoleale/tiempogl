@@ -1,0 +1,211 @@
+# Fase 0: verificación de fuentes
+
+Fecha: 22/12/2026, entre las 17:30 y las 17:50 UTC. Navegador: Chrome. Las páginas de prueba están en `spike/` (ver «Cómo repetir las pruebas» al final).
+
+## Resultado
+
+**`om://` funciona bien con ECMWF IFS. No hace falta el plan B.** Cumple las cuatro condiciones fijadas antes de probar:
+
+1. La capa se dibuja en el lugar correcto. La franja fría de la cordillera coincide con la de los Andes en el mapa base. El valor de la capa coincide con la API por punto en temperatura y en precipitación con lluvia real (ver «Panel y capa»).
+2. La hora cambia con `time_step=valid_times_N`. Los pasos 12 (+12 h) y 92 (+96 h) dieron valores distintos, y cada uno coincide con la API a su hora.
+3. La consola no muestra errores.
+4. Con aislamiento, un desplazamiento automático del mapa no tiene tareas de más de 200 ms. La más larga duró 182 ms.
+
+Con ECMWF todo funciona. Con GFS hay que usar dos dominios y con ICON la librería no carga capas con su configuración de fábrica (supuesto 4).
+
+## Supuestos de la sección 3 de PLAN.md
+
+| N.º | Supuesto | Resultado |
+|---|---|---|
+| 1 | Patrón de URL de GIBS con hora subdiaria, y su demora | **Confirmado, con reparos.** La URL funciona (ver abajo). La demora real va de **19 a 57 min** según la capa. El catálogo `GetCapabilities` atrasa otros 30 min. |
+| 2 | GIBS y S3 responden con CORS desde un dominio propio | **Confirmado con un origen y un `Referer` neutros.** Todas las fuentes responden `Access-Control-Allow-Origin: *`. Falta repetirlo desde la URL de Cloudflare Pages en la Fase 1. |
+| 3 | Las capas de GIBS cargan con COEP activo | **Confirmado.** Cargan con `require-corp` y con `credentialless`, sin errores. |
+| 4 | Nombres de modelo en el parámetro `models` de la API | **Confirmado para la API.** Para el mapa, **refutado en parte**: GFS necesita dos dominios distintos e ICON no carga con la configuración de fábrica de la librería. |
+| 5 | El límite de 10.000 llamadas, ¿por IP o por sitio? | **Confirmado por documentación: las dos cosas.** Los términos dicen «por dirección IP y por aplicación». Una consulta grande cuenta como varias llamadas. |
+| 6 | Mapa base libre y sin key (OpenFreeMap) | **Confirmado.** Carga sin key y con COEP activo. |
+
+### 1. GIBS: URL, horas y demora
+
+URL de un tile con hora (REST, EPSG:3857):
+
+```
+https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/{capa}/default/{YYYY-MM-DDTHH:MM:SSZ}/{TileMatrixSet}/{z}/{y}/{x}.png
+```
+
+| Capa | TileMatrixSet | Zoom máximo |
+|---|---|---|
+| `GOES-East_ABI_Band13_Clean_Infrared` | `GoogleMapsCompatible_Level6` | 6 |
+| `GOES-East_ABI_GeoColor` | `GoogleMapsCompatible_Level7` | 7 |
+| `GOES-East_ABI_Air_Mass` | `GoogleMapsCompatible_Level6` | 6 |
+
+Cómo responde:
+
+- Una hora que no cae en el paso de 10 min se redondea hacia atrás: 16:35 devuelve la imagen de 16:30.
+- Una hora todavía no publicada devuelve **404**.
+- `default` en lugar de la hora devuelve la última imagen, pero sin decir de qué hora es. No sirve para mostrar la hora real.
+- La lista de horas tiene **huecos**. Por ejemplo, a GeoColor le faltaba la imagen de 16:40.
+- La última hora publicada puede estar **incompleta**. Air Mass de 17:10 tenía tiles faltantes que a las 17:00 estaban completos.
+
+La última hora se lee de **DescribeDomains**, que está al día y tiene CORS:
+
+```
+https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/{capa}/default/{TileMatrixSet}/all/{inicio}--{fin}.xml
+```
+
+Responde un `<Domain>` del tipo `2026-12-22T13:40:00Z/2026-12-22T17:20:00Z/PT10M`, con intervalos separados por coma.
+
+`GetCapabilities` no sirve para esto: pesa 6,5 MB y a las 17:34 anunciaba 16:30 como última imagen del infrarrojo, cuando ya existía la de 17:00.
+
+Demora medida (ahora − última hora en DescribeDomains):
+
+| Capa | 17:39 UTC | 17:46 UTC |
+|---|---|---|
+| Infrarrojo | 19 min | 27 min |
+| GeoColor | 49 min | 57 min |
+| Air Mass | 29 min | 37 min |
+
+### 2. CORS desde un origen ajeno
+
+Pedidos hechos con `curl`, `Origin: https://example.com` y `Referer: https://example.com/` (script `spike/cors.sh`). El `Referer` importa porque `data-spatial.open-meteo.com` filtra por esa cabecera; S3 no la filtra.
+
+| Recurso | Respuesta | `Access-Control-Allow-Origin` |
+|---|---|---|
+| Tile GIBS con hora | 200 | `*` |
+| DescribeDomains de GIBS | 200 | `*` |
+| `latest.json` en S3 | 200 | `*` |
+| Archivo `.om` con `Range` | 206 con `Content-Range` | `*` |
+| Preflight de S3 con `Range` | 200, `Allow-Headers: range` | `*` |
+| API por punto | 200 | `*` |
+| OpenFreeMap: estilo, TileJSON, tiles, glifos, sprites | 200 | `*` |
+
+Ninguna fuente manda `Cross-Origin-Resource-Policy`. No hace falta: con CORS alcanza para `require-corp`.
+
+### 3. COOP y COEP
+
+El servidor de prueba sirve las mismas páginas en tres puertos.
+
+| Modo | `crossOriginIsolated` | GIBS | `om://` ECMWF | Desplazamiento automático |
+|---|---|---|---|---|
+| `require-corp` (8410) | `true` | sin errores | sin errores, temperatura en 19 s | temperatura: 18 tareas largas, la mayor de 182 ms |
+| `credentialless` (8411) | `true` | sin errores | sin errores, precipitación en 9 s | precipitación: 6 tareas largas, la mayor de 65 ms |
+| Sin cabeceras (8412) | `false` | no probado | carga, pero la temperatura tarda 32 s | temperatura: 21 tareas largas, la mayor de 564 ms, 3 de más de 200 ms |
+
+Una tarea larga es un bloqueo del hilo principal de más de 50 ms.
+
+Para `public/_headers` en la Fase 1 propongo `require-corp`: es el que recomienda el README de la librería y el que usa el sitio de Open-Meteo. Las dos variantes funcionaron.
+
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+### 4. Nombres de modelo
+
+**API por punto.** Una sola llamada con las 9 variables del plan:
+
+```
+https://api.open-meteo.com/v1/forecast?latitude=-32.95&longitude=-60.65&hourly=...&models=ecmwf_ifs,ncep_gfs_seamless,dwd_icon_seamless
+```
+
+| Modelo | Sufijo en la respuesta | Horas con dato | Variables vacías |
+|---|---|---|---|
+| `ecmwf_ifs` | `_ecmwf_ifs` | 361 (15 días, horario) | ninguna |
+| `ncep_gfs_seamless` | `_ncep_gfs_seamless` | 384 (16 días) | ninguna |
+| `dwd_icon_seamless` | `_dwd_icon_seamless` | 193 (8 días) | ninguna |
+
+La API también acepta los nombres cortos `gfs_seamless` e `icon_seamless`. En el mapa, GFS e ICON se piden con otros dominios (tabla siguiente), así que un mismo nombre no sirve para los dos usos.
+
+**Capas del mapa (`latest.json` en S3)**
+
+| Dominio | ¿Hay `latest.json`? | Pasos y horizonte de la última corrida | Variables de la Fase 3 |
+|---|---|---|---|
+| `ecmwf_ifs` | Sí | Corrida 06Z: cada 1 h hasta +90 h, cada 3 h hasta +144 h | Todas. El viento viene en componentes u/v. |
+| `ncep_gfs_seamless` | No: la librería usa el de `ncep_gfs025` | Cada 1 h hasta +120 h, cada 3 h hasta +384 h | Solo CAPE y ráfagas |
+| `ncep_gfs013` | Sí | Igual que GFS 0,25° | Precipitación, nubosidad, temperatura y viento. **Sin CAPE ni ráfagas.** |
+| `dwd_icon_seamless` | No: la librería pide `dwd_icon/latest.json`, que da 404. La carpeta `dwd_icon/` de S3 está vacía | — | **No carga.** Error: `Failed to fetch .../dwd_icon/latest.json: 404` |
+| `dwd_icon_global_native` | Sí, en S3 | Cada 1 h hasta +78 h, cada 3 h hasta +180 h | Están todas, pero no figura en la lista de dominios de fábrica de la librería 0.3.4: `Invalid domain` |
+
+Hallazgos:
+
+- **GFS:** en Sudamérica, `ncep_gfs_seamless` no tiene precipitación, temperatura ni nubosidad. Esas variables están en `ncep_gfs013`, que es GFS a 0,13°. CAPE y ráfagas están solo en `ncep_gfs025`. Probado en el mapa: con `ncep_gfs_seamless`, la precipitación queda vacía y CAPE se dibuja; con `ncep_gfs013`, la precipitación se dibuja.
+- **GFS, corridas:** a la misma hora, `ncep_gfs025` estaba en la corrida 06Z y `ncep_gfs013` en la 12Z. Dos capas de GFS pueden venir de corridas distintas, y cada una tiene que mostrar la suya.
+- **ICON:** con la configuración de fábrica de la librería 0.3.4 no se cargan capas de ICON desde S3. Los datos están en S3 como `dwd_icon_global_native`. No se probó agregar ese dominio con la opción `domainOptions` de la librería: queda para la Fase 3. En la API por punto ICON funciona.
+- **Probabilidad de precipitación:** no está en los archivos deterministas. Está en `ecmwf_ifs025_ensemble`, cada 3 h hasta +144 h en la corrida 06Z. En la API, `precipitation_probability` viene con datos para los tres modelos.
+
+### 5. Límite de llamadas a la API
+
+Según los términos (open-meteo.com/en/terms) y la página de precios (open-meteo.com/en/pricing), revisados el 22/12/2026:
+
+- Uso gratuito solo no comercial. Se pide menos de 10.000 llamadas por día, 5.000 por hora y 600 por minuto. La página de precios agrega 300.000 por mes.
+- «Rate limits are applied by IP addresses and application»: el límite se aplica por IP y por aplicación. Cada visitante llama desde su IP, pero el sitio entero puede contar como una aplicación.
+- Una consulta con más de 10 variables o más de 2 semanas para un punto cuenta como varias llamadas, con fracciones. La consulta del panel (9 variables, 3 modelos, 16 días) cuenta como varias llamadas.
+- Los datos son CC BY 4.0: hay que atribuir a Open-Meteo.
+
+### 6. Mapa base
+
+OpenFreeMap, estilo `https://tiles.openfreemap.org/styles/liberty`. Carga sin key y con COEP activo. Usa:
+
+- Tiles vectoriales `https://tiles.openfreemap.org/planet/{versión}/{z}/{x}/{y}.pbf`, hasta zoom 14.
+- Relieve raster `natural_earth/ne2sr`, hasta zoom 6.
+- Glifos en `/fonts/` y sprites en `/sprites/ofm_f384/ofm`.
+
+Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenStreetMap».
+
+## Otras diferencias con PLAN.md
+
+1. **Versión de la librería.** `@openmeteo/weather-map-layer` va por la **0.3.4**, no por la 0.0.x. Quedó fijada en `spike/package.json`. Trae `maplibre-gl` ^6.5.0 como dependencia. Se probó con `maplibre-gl` 6.23.1 (BSD-3-Clause).
+2. **Licencia de la librería.** El archivo `LICENSE` es el texto de la GPL v2 y el README dice «GNU General Public License v2.0». No hay campo `license` en `package.json` ni encabezados SPDX, así que no se sabe si es «solo v2» o «v2 o posterior». Si es solo v2, el sitio no puede ir bajo GPL-3.0. GPL-2.0-or-later sirve en los dos casos. Se decide en la Fase 1.
+3. **Precipitación en el mapa en mm/h.** La librería divide la lluvia acumulada en cada paso por la duración del paso. Probado con lluvia real, leyendo la capa en la celda que usa la API:
+   - Paso horario, 22/12 18Z, en -29,0 -58,5: capa 2,20 mm/h, API 2,2 mm. La API da 18,9 mm a las 17Z, así que no hay corrimiento de una hora.
+   - Paso de 3 h, 26/12 06Z (+96 h), en -31,5 -56,0: capa 22,53 mm/h. La API repite 22,5 mm en las 04, 05 y 06Z: reparte el total de las 3 h en partes iguales.
+
+   Los dos coinciden. Pero después de +90 h ni el mapa ni la API tienen detalle horario real de ECMWF.
+4. **Horizonte de ECMWF en el mapa.** La corrida 06Z llega a +144 h en el mapa. La API da 15 días. El plan ya pide leer el horizonte de `valid_times`, así que no hay que cambiar nada.
+5. **Panel y capa.** Para temperatura a las 18Z en Rosario:
+   - La capa en el punto exacto da 31,53 °C.
+   - La capa en la celda que usa la API da 31,50 °C.
+   - La API sin parámetros extra da 31,4 °C, porque corrige por altura: modelo a 18 m, punto a 30 m.
+   - La API con `elevation=nan` da 31,5 °C.
+
+   Para que coincidan, la API se pide con `elevation=nan` y la capa se lee en la celda que devuelve la API. La librería trae `getValueFromLatLong` para leer la capa en un punto. Es un dato para la Fase 4.
+6. **Tiempo de la primera carga.** La primera carga de una variable tardó entre 5 y 19 s con aislamiento, según variable y modelo: temperatura de ECMWF 19 s, precipitación 9 s, GFS 5 a 6 s. Es una sola medición, sobre una sola conexión.
+7. **Retención en S3.** Los `.om` llevan `x-amz-expiration` con la regla `DeleteSpatialDataOlderThan7Days`: se borran a los 7 días.
+
+## URLs confirmadas
+
+| Uso | URL |
+|---|---|
+| Metadatos de la última corrida | `https://openmeteo.s3.amazonaws.com/data_spatial/{dominio}/latest.json` |
+| Archivo de una hora de una corrida | `https://openmeteo.s3.amazonaws.com/data_spatial/{dominio}/YYYY/MM/DD/HHMMZ/YYYY-MM-DDTHHMM.om` |
+| Capa en MapLibre | `om://https://openmeteo.s3.amazonaws.com/data_spatial/{dominio}/latest.json?variable={var}&time_step=valid_times_{N}` |
+| API por punto | `https://api.open-meteo.com/v1/forecast?latitude=..&longitude=..&hourly=..&models=..` |
+| Tile GIBS con hora | `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/{capa}/default/{hora}/{TileMatrixSet}/{z}/{y}/{x}.png` |
+| Horas disponibles en GIBS | `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/{capa}/default/{TileMatrixSet}/all/{inicio}--{fin}.xml` |
+| Estilo del mapa base | `https://tiles.openfreemap.org/styles/liberty` |
+
+## Para las fases siguientes
+
+No son decisiones de la Fase 0. Quedan anotados para la fase que los toca.
+
+- **Fase 1:** versión de la GPL del sitio (punto 2). `require-corp` en `public/_headers`. Repetir la prueba de CORS desde la URL de Cloudflare Pages.
+- **Fase 2:** la ventana de «-2 h a ahora» va a tener los últimos 20 a 60 min sin imagen. La última hora puede tener huecos o estar incompleta. Usar DescribeDomains, nunca `default` ni `GetCapabilities`.
+- **Fase 3:** qué hacer con GFS (dos dominios) y con ICON (sin capas en el mapa). El viento llega como componentes u/v.
+- **Fase 4:** usar `elevation=nan` y leer la capa en la celda de la API. Después de +90 h, ECMWF va cada 3 h en el mapa, y la API reparte cada total de 3 h en partes iguales por hora.
+- **Fase 5:** la probabilidad de precipitación en el mapa existe solo en el ensamble ECMWF (`ecmwf_ifs025_ensemble`).
+
+## Cómo repetir las pruebas
+
+```bash
+cd spike
+npm install
+node serve.mjs          # 8410 require-corp, 8411 credentialless, 8412 sin aislamiento
+bash cors.sh            # cabeceras CORS con un origen neutro
+node demora-gibs.mjs    # demora de cada capa GOES-East
+```
+
+Páginas, servidas con el servidor de arriba:
+
+- `http://127.0.0.1:8410/gibs.html?capa=ir|geocolor|airmass`. Con `&hora=...` pide una hora fija.
+- `http://127.0.0.1:8410/om.html?modelo=ecmwf_ifs&variable=precipitation`. Acepta `&paso=N`. En la consola, `await probarPaneo()` mide las tareas largas.
+
+Cada página muestra sus resultados en un panel y en `window.resultados`.

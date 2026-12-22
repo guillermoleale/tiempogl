@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Fase 0 · GIBS GOES-East</title>
+  <link rel="stylesheet" href="./node_modules/maplibre-gl/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="./estilos.css">
+</head>
+<body>
+  <div id="mapa"></div>
+  <div id="panel"><h1>GIBS GOES-East sobre MapLibre</h1></div>
+  <!--
+    Parámetros: ?capa=ir|geocolor|airmass  &base=0 para sacar el mapa base
+    &hora=2026-12-22T16:30:00Z para pedir una hora fija en vez de la última
+  -->
+  <script type="module">
+    import { crearMapa, anotar, parametro, errores } from './comun.js';
+    import { GIBS, CAPAS_GIBS } from './fuentes.js';
+
+    const capa = CAPAS_GIBS[parametro('capa', 'ir')];
+    const map = crearMapa({ base: parametro('base', '1') !== '0' });
+    anotar('capa', capa.id);
+
+    // Última hora publicada según DescribeDomains, en una ventana de 4 h hasta ahora.
+    async function ultimaHora() {
+      const fin = new Date();
+      const inicio = new Date(fin.getTime() - 4 * 3600e3);
+      const iso = (d) => d.toISOString().slice(0, 19) + 'Z';
+      const url = `${GIBS}/1.0.0/${capa.id}/default/${capa.tms}/all/${iso(inicio)}--${iso(fin)}.xml`;
+      const xml = await (await fetch(url)).text();
+      const dominio = /<Domain>([^<]*)<\/Domain>/.exec(xml)?.[1];
+      if (!dominio) throw new Error('DescribeDomains sin <Domain>: ' + xml.slice(0, 200));
+      const ultimo = dominio.split(',').at(-1).split('/');
+      return { hora: ultimo.length > 1 ? ultimo[1] : ultimo[0], dominio };
+    }
+
+    let hora = parametro('hora', null);
+    if (!hora) {
+      const r = await ultimaHora();
+      hora = r.hora;
+      anotar('dominioGIBS', r.dominio);
+    }
+    const demoraMin = Math.round((Date.now() - Date.parse(hora)) / 60000);
+    anotar('horaImagenUTC', hora);
+    anotar('demoraMin', demoraMin);
+
+    let tilesOk = 0;
+    let tilesError = 0;
+    map.on('data', (e) => {
+      if (e.sourceId === 'sat' && e.tile && e.dataType === 'source') {
+        tilesOk++;
+        anotar('tilesSatelite', `${tilesOk} ok, ${tilesError} con error`);
+      }
+    });
+    map.on('error', (e) => {
+      if (e.sourceId === 'sat') {
+        tilesError++;
+        anotar('tilesSatelite', `${tilesOk} ok, ${tilesError} con error`);
+      }
+    });
+
+    const agregar = () => {
+      map.addSource('sat', {
+        type: 'raster',
+        tiles: [`${GIBS}/${capa.id}/default/${hora}/${capa.tms}/{z}/{y}/{x}.png`],
+        tileSize: 256,
+        maxzoom: capa.maxzoom,
+        attribution: 'Imagen: NASA GIBS, GOES-East ABI',
+      });
+      map.addLayer({ id: 'sat', type: 'raster', source: 'sat', paint: { 'raster-opacity': 0.85 } });
+    };
+    if (map.loaded() || map.isStyleLoaded()) agregar(); else map.once('load', agregar);
+    map.once('idle', () => anotar('listo', `errores=${errores().length}`));
+  </script>
+</body>
+</html>
