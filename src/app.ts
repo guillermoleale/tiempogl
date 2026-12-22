@@ -1,26 +1,47 @@
 import type { MapLibreMap } from 'maplibre-gl';
 import {
-  MODELO_POR_DEFECTO,
+  type DominioOpenMeteo,
+  ESPERA_PRONOSTICO_MS,
+  MODELOS,
+  type ModeloPronostico,
+  OPACIDAD_PRONOSTICO,
   PASO_OBSERVADO_MIN,
   REFRESCO_GIBS_MS,
   REFRESCO_MODELO_MS,
   VENTANA_OBSERVADA_MIN,
 } from './config';
-import { CAPAS_SATELITE, type CapaSatelite } from './layers';
+import {
+  CAPAS_PRONOSTICO,
+  CAPAS_SATELITE,
+  type CapaPronostico,
+  type CapaSatelite,
+  leerUrlCapaOm,
+  registrarProtocoloOm,
+  urlCapaOm,
+} from './layers';
+import { PronosticoEnMapa } from './map/pronostico';
 import { SateliteEnMapa } from './map/satelite';
 import { type EscalaGibs, horaDeUrlTile, pedirEscala, pedirHorasPublicadas } from './sources/gibs';
-import { type MetadatosCorrida, pedirMetadatosCorrida } from './sources/openmeteo';
+import { leerUrlArchivo, type MetadatosCorrida, pedirMetadatosCorrida, urlArchivo } from './sources/openmeteo';
 import { BarraTiempo } from './timeline/control';
-import { armarEje, buscarPaso, type Eje, indiceUltimaImagen } from './timeline/eje';
-import { dibujarEncabezado } from './ui/encabezado';
-import { dibujarLeyenda } from './ui/leyenda';
-import { dibujarSelector } from './ui/selector';
+import { armarEje, buscarPasoCercano, type Eje, indiceUltimaImagen, type PasoPronostico } from './timeline/eje';
+import { dibujarEncabezado, type PronosticoVisible } from './ui/encabezado';
+import { dibujarLeyenda, dibujarLeyendaPronostico } from './ui/leyenda';
+import { dibujarSelector, dibujarSelectorPronostico } from './ui/selector';
 
 interface Elementos {
   readonly encabezado: HTMLElement;
   readonly selector: HTMLElement;
+  readonly pronostico: HTMLElement;
   readonly leyenda: HTMLElement;
   readonly barra: HTMLElement;
+}
+
+/** Metadatos de la última corrida de un dominio, con la hora del último pedido. */
+interface EstadoDominio {
+  readonly meta: MetadatosCorrida | null;
+  readonly pedido: number;
+  readonly error: string | null;
 }
 
 function elemento(id: string): HTMLElement {
@@ -33,29 +54,30 @@ function mensaje(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function primeraCapa(): CapaSatelite {
-  const capa = CAPAS_SATELITE[0];
-  if (!capa) throw new Error('Sin capas de satélite');
-  return capa;
-}
-
 /** Estado de la vista y su coordinación con el mapa y los controles. */
 class App {
-  private capa: CapaSatelite = primeraCapa();
+  private capa: CapaSatelite = CAPAS_SATELITE[0];
+  private modelo: ModeloPronostico = MODELOS[0];
+  private capaPronostico: CapaPronostico = CAPAS_PRONOSTICO[0];
+  private opacidad = OPACIDAD_PRONOSTICO;
   private publicadas = new Set<number>();
-  private corrida: MetadatosCorrida | null = null;
+  private readonly dominios = new Map<string, EstadoDominio>();
+  private readonly pedidosDominio = new Map<string, Promise<void>>();
   private eje: Eje = { pasos: [], indiceCorte: 0 };
   private indice = -1;
   /** Seguir la última imagen cuando llegan nuevas, salvo que el usuario haya elegido otra hora. */
   private siguiendoUltima = true;
   private horaTileVisible: string | null = null;
+  /** Capa de pronóstico que corresponde a la hora elegida; puede no ser todavía la visible. */
+  private urlPronosticoPedida: string | null = null;
+  private avisoPronostico: string | null = null;
+  private esperaPronostico: ReturnType<typeof setTimeout> | null = null;
   private readonly escalas = new Map<string, EscalaGibs>();
   private errorGibs: string | null = null;
-  private errorModelo: string | null = null;
   private errorEscala: string | null = null;
   private ultimoPedidoGibs = 0;
-  private ultimoPedidoModelo = 0;
   private readonly satelite: SateliteEnMapa;
+  private readonly pronostico: PronosticoEnMapa;
   private readonly barra: BarraTiempo;
 
   constructor(
@@ -63,15 +85,41 @@ class App {
     private readonly ui: Elementos,
   ) {
     this.satelite = new SateliteEnMapa(mapa);
+    this.pronostico = new PronosticoEnMapa(mapa, this.opacidad, () => {
+      this.dibujar();
+    });
     this.barra = new BarraTiempo(ui.barra, (i) => {
       this.siguiendoUltima = !this.barra.reproduciendo && i === indiceUltimaImagen(this.eje);
       this.mostrar(i);
     });
     dibujarSelector(ui.selector, CAPAS_SATELITE, this.capa, (capa) => void this.cambiarCapa(capa));
+    dibujarSelectorPronostico(
+      ui.pronostico,
+      MODELOS,
+      CAPAS_PRONOSTICO,
+      { modelo: this.modelo, capa: this.capaPronostico, opacidad: this.opacidad },
+      {
+        alCambiarModelo: (modelo) => void this.cambiarPronostico(modelo, this.capaPronostico),
+        alCambiarCapa: (capa) => void this.cambiarPronostico(this.modelo, capa),
+        alCambiarOpacidad: (opacidad) => {
+          this.opacidad = opacidad;
+          this.pronostico.fijarOpacidad(opacidad);
+        },
+      },
+    );
+  }
+
+  /** Dominio del que sale la capa de pronóstico elegida. */
+  private get dominio(): DominioOpenMeteo {
+    return this.modelo.dominios[this.capaPronostico.variable];
+  }
+
+  private get estadoDominio(): EstadoDominio | null {
+    return this.dominios.get(this.dominio.id) ?? null;
   }
 
   async iniciar(): Promise<void> {
-    await Promise.all([this.pedirGibs(), this.pedirModelo(), this.pedirEscala()]);
+    await Promise.all([this.pedirGibs(), this.pedirDominio(this.dominio.id), this.pedirEscala()]);
     this.reconstruir();
     document.documentElement.dataset['ejeListo'] = 'si';
     // Cada minuto la ventana puede correrse; los pedidos respetan su propio intervalo.
@@ -81,10 +129,8 @@ class App {
 
   private async refrescar(): Promise<void> {
     if (document.visibilityState !== 'visible') return;
-    const ahora = Date.now();
-    const pedidos: Promise<void>[] = [];
-    if (ahora - this.ultimoPedidoGibs >= REFRESCO_GIBS_MS) pedidos.push(this.pedirGibs());
-    if (ahora - this.ultimoPedidoModelo >= REFRESCO_MODELO_MS) pedidos.push(this.pedirModelo());
+    const pedidos: Promise<void>[] = [this.pedirDominio(this.dominio.id)];
+    if (Date.now() - this.ultimoPedidoGibs >= REFRESCO_GIBS_MS) pedidos.push(this.pedirGibs());
     await Promise.all(pedidos);
     this.reconstruir();
   }
@@ -97,6 +143,14 @@ class App {
     this.reconstruir();
     await Promise.all([this.pedirGibs(), this.pedirEscala()]);
     this.reconstruir();
+  }
+
+  private async cambiarPronostico(modelo: ModeloPronostico, capa: CapaPronostico): Promise<void> {
+    this.modelo = modelo;
+    this.capaPronostico = capa;
+    // Primero las horas del dominio nuevo: con un eje sin pronóstico se perdería la hora elegida.
+    await this.pedirDominio(this.dominio.id);
+    if (this.modelo === modelo && this.capaPronostico === capa) this.reconstruir();
   }
 
   private async pedirGibs(): Promise<void> {
@@ -114,14 +168,35 @@ class App {
     }
   }
 
-  private async pedirModelo(): Promise<void> {
-    this.ultimoPedidoModelo = Date.now();
-    try {
-      this.corrida = await pedirMetadatosCorrida(MODELO_POR_DEFECTO.id);
-      this.errorModelo = null;
-    } catch (error) {
-      this.errorModelo = `No se pudieron leer las horas del pronóstico: ${mensaje(error)}`;
-    }
+  /**
+   * Pide latest.json de un dominio, salvo que se haya pedido hace menos de
+   * REFRESCO_MODELO_MS o que ya haya un pedido en curso. Los metadatos anteriores
+   * se conservan hasta que llegan los nuevos.
+   */
+  private pedirDominio(id: string): Promise<void> {
+    const enCurso = this.pedidosDominio.get(id);
+    if (enCurso) return enCurso;
+    const anterior = this.dominios.get(id);
+    const pedido = Date.now();
+    if (anterior && pedido - anterior.pedido < REFRESCO_MODELO_MS) return Promise.resolve();
+    const promesa = pedirMetadatosCorrida(id)
+      .then(
+        (meta) => {
+          this.dominios.set(id, { meta, pedido, error: null });
+        },
+        (error: unknown) => {
+          this.dominios.set(id, {
+            meta: anterior?.meta ?? null,
+            pedido,
+            error: `No se pudieron leer las horas del pronóstico (${id}): ${mensaje(error)}`,
+          });
+        },
+      )
+      .finally(() => {
+        this.pedidosDominio.delete(id);
+      });
+    this.pedidosDominio.set(id, promesa);
+    return promesa;
   }
 
   private async pedirEscala(): Promise<void> {
@@ -144,11 +219,11 @@ class App {
     const eje = armarEje(
       new Date(),
       this.publicadas,
-      this.corrida?.horasValidez ?? [],
+      this.estadoDominio?.meta?.horasValidez ?? [],
       VENTANA_OBSERVADA_MIN,
       PASO_OBSERVADO_MIN,
     );
-    let indice = anterior && !this.siguiendoUltima ? buscarPaso(eje, anterior) : -1;
+    let indice = anterior && !this.siguiendoUltima ? buscarPasoCercano(eje, anterior) : -1;
     if (indice < 0) indice = indiceUltimaImagen(eje);
     if (indice < 0) indice = eje.indiceCorte - 1;
     this.eje = eje;
@@ -156,9 +231,24 @@ class App {
     const horasConImagen = eje.pasos.filter((p) => p.tipo === 'observado' && p.disponible).map((p) => p.hora);
     this.satelite.sincronizar(this.capa, horasConImagen);
     this.barra.actualizar(eje, indice);
-    const escala = this.capa.escalaGibs === null ? null : (this.escalas.get(this.capa.escalaGibs) ?? null);
-    dibujarLeyenda(this.ui.leyenda, this.capa, escala, this.errorEscala);
     this.mostrar(indice);
+  }
+
+  /** Capa de pronóstico para un paso, o null con el motivo en `avisoPronostico`. */
+  private urlPronostico(paso: PasoPronostico): string | null {
+    const estado = this.estadoDominio;
+    const meta = estado?.meta ?? null;
+    if (meta === null) {
+      this.avisoPronostico = estado?.error ?? null;
+      return null;
+    }
+    const { variable } = this.capaPronostico;
+    if (meta.variables.length > 0 && !meta.variables.includes(variable)) {
+      this.avisoPronostico = `La corrida de ${this.dominio.nombre} no trae ${this.capaPronostico.nombre}.`;
+      return null;
+    }
+    this.avisoPronostico = null;
+    return urlCapaOm(urlArchivo(meta.dominio, meta.horaCorrida, paso.hora), variable, paso.hora, meta.horasValidez);
   }
 
   private mostrar(indice: number): void {
@@ -166,8 +256,55 @@ class App {
     const paso = this.eje.pasos[indice] ?? null;
     const plantilla = this.satelite.mostrar(paso?.tipo === 'observado' ? paso.hora : null);
     this.horaTileVisible = plantilla === null ? null : horaDeUrlTile(plantilla);
-    document.documentElement.dataset['horaTile'] = this.horaTileVisible ?? '';
 
+    if (this.esperaPronostico !== null) clearTimeout(this.esperaPronostico);
+    this.esperaPronostico = null;
+    if (paso?.tipo === 'pronostico') {
+      const url = this.urlPronostico(paso);
+      this.urlPronosticoPedida = url;
+      if (url === null) {
+        this.pronostico.mostrar(null);
+      } else {
+        // Cada hora es un archivo: se pide recién cuando la línea de tiempo se queda quieta.
+        this.esperaPronostico = setTimeout(() => {
+          this.esperaPronostico = null;
+          this.pronostico.mostrar(url);
+        }, ESPERA_PRONOSTICO_MS);
+      }
+    } else {
+      this.urlPronosticoPedida = null;
+      this.avisoPronostico = null;
+      this.pronostico.mostrar(null);
+    }
+    this.dibujar();
+  }
+
+  /** Capa de pronóstico en pantalla, leída de su URL. */
+  private pronosticoVisible(): PronosticoVisible | null {
+    const url = this.pronostico.urlVisible;
+    const capaOm = url === null ? null : leerUrlCapaOm(url);
+    const archivo = capaOm === null ? null : leerUrlArchivo(capaOm.urlArchivo);
+    const capa = CAPAS_PRONOSTICO.find((c) => c.variable === capaOm?.variable);
+    if (capaOm === null || archivo === null || capa === undefined) return null;
+    return { capa, archivo, horasPaso: capaOm.horasPaso };
+  }
+
+  /** Encabezado, leyenda y marcas para las pruebas, según lo que está en pantalla. */
+  private dibujar(): void {
+    const paso = this.eje.pasos[this.indice] ?? null;
+    const visible = this.pronosticoVisible();
+    const raiz = document.documentElement.dataset;
+    raiz['horaTile'] = this.horaTileVisible ?? '';
+    raiz['capaOm'] = this.pronostico.urlVisible ?? '';
+
+    if (paso?.tipo === 'pronostico') {
+      dibujarLeyendaPronostico(this.ui.leyenda, visible?.capa ?? this.capaPronostico);
+    } else {
+      const escala = this.capa.escalaGibs === null ? null : (this.escalas.get(this.capa.escalaGibs) ?? null);
+      dibujarLeyenda(this.ui.leyenda, this.capa, escala, this.errorEscala);
+    }
+
+    const errorCapa = this.pronostico.error;
     const ultima = this.eje.pasos[indiceUltimaImagen(this.eje)] ?? null;
     dibujarEncabezado(this.ui.encabezado, {
       ahora: new Date(),
@@ -175,8 +312,15 @@ class App {
       capa: this.capa,
       ultimaImagen: ultima?.hora ?? null,
       horaTileVisible: this.horaTileVisible,
-      corrida: this.corrida,
-      avisos: [this.errorGibs, this.errorModelo].filter((a): a is string => a !== null),
+      pronostico: {
+        capaElegida: this.capaPronostico,
+        dominioElegido: this.dominio,
+        visible,
+        cargando: this.urlPronosticoPedida !== null && this.pronostico.urlVisible !== this.urlPronosticoPedida,
+        aviso:
+          this.avisoPronostico ?? (errorCapa === null ? null : `No se pudo cargar la capa de pronóstico: ${errorCapa}`),
+      },
+      avisos: [this.errorGibs, this.estadoDominio?.error ?? null].filter((a): a is string => a !== null),
     });
   }
 }
@@ -185,9 +329,11 @@ export async function iniciarApp(mapa: MapLibreMap): Promise<void> {
   const ui: Elementos = {
     encabezado: elemento('encabezado'),
     selector: elemento('selector'),
+    pronostico: elemento('pronostico'),
     leyenda: elemento('leyenda'),
     barra: elemento('barra-tiempo'),
   };
+  registrarProtocoloOm();
   if (!mapa.loaded()) await new Promise<void>((listo) => mapa.once('load', () => { listo(); }));
   await new App(mapa, ui).iniciar();
 }

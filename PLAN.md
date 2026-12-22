@@ -36,7 +36,8 @@ Región inicial: Rosario y alrededores. El diseño no debe impedir extenderlo a 
 - `latest.json` trae `reference_time` y la lista `valid_times`. Eso alimenta la línea de tiempo y los metadatos de fidelidad.
 - Selección de hora: parámetro `time_step=valid_times_N`.
 - Modelos útiles para Argentina, según la Fase 0:
-  - En el mapa: `ecmwf_ifs`. GFS en dos dominios: `ncep_gfs013` para precipitación, nubosidad, temperatura y viento, y `ncep_gfs_seamless` (o `ncep_gfs025`) para CAPE y ráfagas. ICON no carga con la configuración de fábrica de la librería 0.3.4 (sus datos están en S3 como `dwd_icon_global_native`).
+  - En el mapa: `ecmwf_ifs`. GFS en dos dominios: `ncep_gfs013` para precipitación, nubosidad, temperatura y viento, y `ncep_gfs025` para CAPE y ráfagas. ICON no carga con la configuración de fábrica de la librería 0.3.4 (sus datos están en S3 como `dwd_icon_global_native`).
+  - La capa se pide como archivo de una corrida fija (`.../{dominio}/AAAA/MM/DD/HHMMZ/AAAA-MM-DDTHHMM.om`), para que el mapa y el encabezado muestren siempre la misma corrida.
   - En la API por punto: `ecmwf_ifs`, `ncep_gfs_seamless` y `dwd_icon_seamless`.
 - Variables disponibles: `precipitation`, `cloud_cover`, `cape`, `temperature_2m`, viento en componentes o velocidad y dirección.
 - Soporta escalas de color propias, contornos y flechas de viento.
@@ -216,7 +217,7 @@ Solo si la versión 1 queda corta. Un proceso periódico que genera capas extra:
 - El pie del sitio enlaza al repositorio a partir del release.
 
 - **Dominio:** el sitio vive dentro de guillermoleale.com. Opción por defecto: subdominio `tiempo.guillermoleale.com` apuntado a Cloudflare Pages con un registro CNAME.
-- **Modelo por defecto:** ECMWF IFS (`ecmwf_ifs`). GFS e ICON quedan como alternativas en el selector y en la comparación del panel numérico.
+- **Modelo por defecto:** ECMWF IFS (`ecmwf_ifs`). GFS queda como alternativa en el selector del mapa, con un dominio por variable (`ncep_gfs013` o `ncep_gfs025`). ICON queda fuera del mapa porque la librería 0.3.4 no lee sus archivos de S3; sigue en la comparación del panel numérico.
 
 ### Consecuencias del dominio
 

@@ -1,0 +1,179 @@
+import type { MapLibreMap } from 'maplibre-gl';
+import { describe, expect, it } from 'vitest';
+import { PronosticoEnMapa } from './pronostico';
+
+type Oyente = (e: Record<string, unknown>) => void;
+
+/** Mapa falso: fuentes, capas, opacidades y eventos, como los maneja MapLibre. */
+class MapaFalso {
+  readonly fuentes = new Map<string, { url: string; cargada: boolean }>();
+  readonly capas: { id: string; type: string }[] = [{ id: 'etiquetas', type: 'symbol' }];
+  readonly opacidad = new Map<string, number>();
+  private readonly oyentes = new Map<string, Oyente[]>();
+
+  on(evento: string, oyente: Oyente): void {
+    this.oyentes.set(evento, [...(this.oyentes.get(evento) ?? []), oyente]);
+  }
+  emitir(evento: string, datos: Record<string, unknown> = {}): void {
+    for (const oyente of this.oyentes.get(evento) ?? []) oyente(datos);
+  }
+  /** Simula que llegaron los tiles de una fuente. */
+  terminarCarga(url: string): void {
+    const id = [...this.fuentes.entries()].find(([, f]) => f.url === url)?.[0];
+    if (id === undefined) throw new Error(`no hay fuente para ${url}`);
+    const fuente = this.fuentes.get(id);
+    if (fuente) fuente.cargada = true;
+    this.emitir('sourcedata', { sourceId: id, tile: {} });
+  }
+
+  addSource(id: string, fuente: { url: string }): void {
+    if (this.fuentes.has(id)) throw new Error(`fuente repetida ${id}`);
+    this.fuentes.set(id, { url: fuente.url, cargada: false });
+  }
+  addLayer(capa: { id: string; type: string; paint: Record<string, number> }, antes?: string): void {
+    const i = antes === undefined ? this.capas.length : this.capas.findIndex((c) => c.id === antes);
+    this.capas.splice(i, 0, { id: capa.id, type: capa.type });
+    this.opacidad.set(capa.id, capa.paint['raster-opacity'] ?? 1);
+  }
+  getStyle(): { layers: { id: string; type: string }[] } {
+    return { layers: this.capas };
+  }
+  getLayer(id: string): unknown {
+    return this.capas.find((c) => c.id === id);
+  }
+  getSource(id: string): unknown {
+    return this.fuentes.get(id);
+  }
+  isSourceLoaded(id: string): boolean {
+    const fuente = this.fuentes.get(id);
+    if (!fuente) throw new Error(`fuente inexistente ${id}`);
+    return fuente.cargada;
+  }
+  removeLayer(id: string): void {
+    this.capas.splice(
+      this.capas.findIndex((c) => c.id === id),
+      1,
+    );
+    this.opacidad.delete(id);
+  }
+  removeSource(id: string): void {
+    if (this.capas.some((c) => c.id === id)) throw new Error(`la fuente ${id} sigue en uso`);
+    this.fuentes.delete(id);
+  }
+  setPaintProperty(id: string, propiedad: string, valor: number): void {
+    if (propiedad !== 'raster-opacity' || !this.opacidad.has(id)) throw new Error(`capa ${id} inexistente`);
+    this.opacidad.set(id, valor);
+  }
+
+  /** URLs de las capas que se ven. */
+  visibles(): string[] {
+    return [...this.opacidad.entries()].filter(([, o]) => o > 0).map(([id]) => this.fuentes.get(id)?.url ?? '');
+  }
+}
+
+const A = 'om://a.om?variable=cape';
+const B = 'om://b.om?variable=cape';
+const C = 'om://c.om?variable=cape';
+
+function preparar(): { mapa: MapaFalso; capa: PronosticoEnMapa; cambios: () => number } {
+  const mapa = new MapaFalso();
+  let cambios = 0;
+  const capa = new PronosticoEnMapa(mapa as unknown as MapLibreMap, 0.7, () => {
+    cambios += 1;
+  });
+  return { mapa, capa, cambios: () => cambios };
+}
+
+describe('PronosticoEnMapa', () => {
+  it('carga la capa oculta y la muestra recién cuando llegaron sus tiles', () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    expect(capa.urlPendiente).toBe(A);
+    expect(capa.urlVisible).toBeNull();
+    expect(mapa.visibles()).toEqual([]);
+    expect(mapa.capas.at(-1)?.id).toBe('etiquetas');
+
+    mapa.terminarCarga(A);
+    expect(capa.urlVisible).toBe(A);
+    expect(capa.urlPendiente).toBeNull();
+    expect(mapa.visibles()).toEqual([A]);
+    expect(mapa.opacidad.get([...mapa.fuentes.keys()][0] ?? '')).toBe(0.7);
+  });
+
+  it('mientras carga la hora nueva deja a la vista la anterior, y después la reemplaza', () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    mapa.terminarCarga(A);
+    capa.mostrar(B);
+    expect(capa.urlVisible).toBe(A);
+    expect(mapa.visibles()).toEqual([A]);
+
+    mapa.terminarCarga(B);
+    expect(capa.urlVisible).toBe(B);
+    expect(mapa.visibles()).toEqual([B]);
+    expect(mapa.fuentes.size).toBe(1);
+  });
+
+  it('si se pide otra hora antes de que termine, descarta la pendiente', () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    capa.mostrar(B);
+    capa.mostrar(C);
+    expect(mapa.fuentes.size).toBe(1);
+    expect(capa.urlPendiente).toBe(C);
+    mapa.terminarCarga(C);
+    expect(mapa.visibles()).toEqual([C]);
+  });
+
+  it('volver a la hora visible cancela la pendiente', () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    mapa.terminarCarga(A);
+    capa.mostrar(B);
+    capa.mostrar(A);
+    expect(capa.urlPendiente).toBeNull();
+    expect(mapa.fuentes.size).toBe(1);
+    expect(mapa.visibles()).toEqual([A]);
+  });
+
+  it('con null no queda ninguna capa', () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    mapa.terminarCarga(A);
+    capa.mostrar(B);
+    capa.mostrar(null);
+    expect(capa.urlVisible).toBeNull();
+    expect(capa.urlPendiente).toBeNull();
+    expect(mapa.fuentes.size).toBe(0);
+    expect(mapa.capas.map((c) => c.id)).toEqual(['etiquetas']);
+  });
+
+  it('un idle sin tiles cargados no muestra la capa', () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    mapa.emitir('idle');
+    expect(capa.urlVisible).toBeNull();
+  });
+
+  it('cambia la opacidad de la capa visible y la usa en las siguientes', () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    mapa.terminarCarga(A);
+    capa.fijarOpacidad(0.3);
+    expect([...mapa.opacidad.values()]).toEqual([0.3]);
+    capa.mostrar(B);
+    mapa.terminarCarga(B);
+    expect([...mapa.opacidad.values()]).toEqual([0.3]);
+  });
+
+  it('informa el error de la capa pendiente y avisa el cambio', () => {
+    const { mapa, capa, cambios } = preparar();
+    capa.mostrar(A);
+    const antes = cambios();
+    mapa.emitir('error', { sourceId: [...mapa.fuentes.keys()][0], error: new Error('404') });
+    expect(capa.error).toBe('404');
+    expect(cambios()).toBe(antes + 1);
+    mapa.emitir('error', { sourceId: 'otra', error: new Error('ajeno') });
+    expect(capa.error).toBe('404');
+  });
+});

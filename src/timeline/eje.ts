@@ -83,3 +83,23 @@ export function indicesConImagen(eje: Eje): number[] {
 export function buscarPaso(eje: Eje, paso: Paso): number {
   return eje.pasos.findIndex((p) => p.tipo === paso.tipo && p.hora.getTime() === paso.hora.getTime());
 }
+
+/**
+ * Como `buscarPaso`, pero si una hora de pronóstico no está en el eje nuevo
+ * (otro modelo con otros pasos) devuelve la de pronóstico más cercana.
+ */
+export function buscarPasoCercano(eje: Eje, paso: Paso): number {
+  const exacto = buscarPaso(eje, paso);
+  if (exacto >= 0 || paso.tipo !== 'pronostico') return exacto;
+  let mejor = -1;
+  let distancia = Infinity;
+  eje.pasos.forEach((p, i) => {
+    if (p.tipo !== 'pronostico') return;
+    const d = Math.abs(p.hora.getTime() - paso.hora.getTime());
+    if (d < distancia) {
+      distancia = d;
+      mejor = i;
+    }
+  });
+  return mejor;
+}

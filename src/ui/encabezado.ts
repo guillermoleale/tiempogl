@@ -1,10 +1,27 @@
-import { MODELO_POR_DEFECTO } from '../config';
-import type { CapaSatelite } from '../layers';
+import { type DominioOpenMeteo, nombreDominio } from '../config';
+import { type CapaPronostico, type CapaSatelite, seMuestraPorHora } from '../layers';
 import { horaGibs } from '../sources/gibs';
-import type { MetadatosCorrida } from '../sources/openmeteo';
+import type { ArchivoCorrida } from '../sources/openmeteo';
 import type { Paso } from '../timeline/eje';
 import { formatearDiaHora, formatearDistancia, formatearHora, formatearHoraUtc } from '../timeline/formato';
 import { el } from './dom';
+
+/** Capa de pronóstico que está en pantalla, leída de su URL. */
+export interface PronosticoVisible {
+  readonly capa: CapaPronostico;
+  readonly archivo: ArchivoCorrida;
+  /** Duración del paso que termina en la hora de validez. */
+  readonly horasPaso: number | null;
+}
+
+export interface VistaPronostico {
+  readonly capaElegida: CapaPronostico;
+  readonly dominioElegido: DominioOpenMeteo;
+  readonly visible: PronosticoVisible | null;
+  /** La capa elegida todavía no es la que se ve. */
+  readonly cargando: boolean;
+  readonly aviso: string | null;
+}
 
 export interface VistaEncabezado {
   readonly ahora: Date;
@@ -14,7 +31,7 @@ export interface VistaEncabezado {
   readonly ultimaImagen: Date | null;
   /** Hora que figura en la URL de los tiles visibles, si hay imagen en pantalla. */
   readonly horaTileVisible: string | null;
-  readonly corrida: MetadatosCorrida | null;
+  readonly pronostico: VistaPronostico;
   readonly avisos: readonly string[];
 }
 
@@ -23,12 +40,58 @@ function horaCompleta(ahora: Date, hora: Date, conDia: boolean): string {
   return `${local} · ${formatearHoraUtc(hora)} · ${formatearDistancia(ahora, hora)}`;
 }
 
+function filasPronostico(v: VistaEncabezado, paso: Paso, datos: DOMStringMap): Node[] {
+  const p = v.pronostico;
+  const filas: Node[] = [el('span', { clase: 'etiqueta pronostico', texto: 'Pronóstico' })];
+  if (p.visible !== null) {
+    // Todo sale de la URL de la capa que se ve, no de lo elegido.
+    const { capa, archivo, horasPaso } = p.visible;
+    datos['validezUtc'] = horaGibs(archivo.horaValidez);
+    datos['corridaUtc'] = horaGibs(archivo.horaCorrida);
+    datos['dominio'] = archivo.dominio;
+    datos['variable'] = capa.variable;
+    filas.push(el('div', { clase: 'titulo', texto: `${capa.nombre} · ${nombreDominio(archivo.dominio)}` }));
+    filas.push(el('div', { clase: 'hora', texto: `Válido ${horaCompleta(v.ahora, archivo.horaValidez, true)}` }));
+    filas.push(
+      el('div', {
+        clase: 'fuente',
+        texto: `Corrida ${formatearDiaHora(archivo.horaCorrida)} (${formatearHoraUtc(archivo.horaCorrida)}) · Open-Meteo`,
+      }),
+    );
+    if (horasPaso !== null && horasPaso > 1 && seMuestraPorHora(capa.variable)) {
+      filas.push(
+        el('div', {
+          clase: 'nota',
+          texto: `Paso de ${String(horasPaso)} h: el total de esas ${String(horasPaso)} h se muestra como promedio por hora.`,
+        }),
+      );
+    }
+  } else {
+    filas.push(el('div', { clase: 'hora', texto: `Válido ${horaCompleta(v.ahora, paso.hora, true)}` }));
+  }
+  if (p.aviso !== null) {
+    filas.push(el('div', { clase: 'aviso', texto: p.aviso }));
+  } else if (p.cargando) {
+    filas.push(
+      el('div', {
+        clase: 'nota cargando',
+        texto: `Cargando ${p.capaElegida.nombre} · ${p.dominioElegido.nombre} de las ${formatearDiaHora(paso.hora)}…`,
+      }),
+    );
+  }
+  return filas;
+}
+
 /** Encabezado de la vista actual: qué se ve, de qué fuente y de qué hora. */
 export function dibujarEncabezado(contenedor: HTMLElement, v: VistaEncabezado): void {
   const filas: Node[] = [];
   const { paso } = v;
-  contenedor.dataset['tipo'] = paso?.tipo ?? '';
-  contenedor.dataset['horaUtc'] = paso ? horaGibs(paso.hora) : '';
+  const datos = contenedor.dataset;
+  for (const atributo of ['data-validez-utc', 'data-corrida-utc', 'data-dominio', 'data-variable', 'data-cargando']) {
+    contenedor.removeAttribute(atributo);
+  }
+  datos['tipo'] = paso?.tipo ?? '';
+  datos['horaUtc'] = paso ? horaGibs(paso.hora) : '';
 
   if (paso?.tipo === 'observado') {
     filas.push(el('span', { clase: 'etiqueta observado', texto: 'Observado' }));
@@ -51,17 +114,8 @@ export function dibujarEncabezado(contenedor: HTMLElement, v: VistaEncabezado): 
       );
     }
   } else if (paso?.tipo === 'pronostico') {
-    filas.push(el('span', { clase: 'etiqueta pronostico', texto: 'Pronóstico' }));
-    filas.push(el('div', { clase: 'hora', texto: `Válido ${horaCompleta(v.ahora, paso.hora, true)}` }));
-    if (v.corrida) {
-      filas.push(
-        el('div', {
-          clase: 'fuente',
-          texto: `${MODELO_POR_DEFECTO.nombre} · corrida ${formatearDiaHora(v.corrida.horaCorrida)} (${formatearHoraUtc(v.corrida.horaCorrida)}) · Open-Meteo`,
-        }),
-      );
-    }
-    filas.push(el('div', { clase: 'nota', texto: 'Sin capa de pronóstico en el mapa.' }));
+    datos['cargando'] = v.pronostico.cargando ? 'si' : 'no';
+    filas.push(...filasPronostico(v, paso, datos));
   }
 
   if (v.ultimaImagen) {

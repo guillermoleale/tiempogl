@@ -1,0 +1,90 @@
+// Único punto de contacto con @openmeteo/weather-map-layer (versión fijada en package.json).
+// Si la librería cambia, el arreglo queda acá.
+
+import {
+  deltaTimeHoursAt,
+  getColorScale,
+  omProtocol,
+  variableUsesDeltaTime,
+} from '@openmeteo/weather-map-layer';
+import { addProtocol } from 'maplibre-gl';
+
+let registrado = false;
+
+/** Registra el protocolo om:// en MapLibre. Se puede llamar más de una vez. */
+export function registrarProtocoloOm(): void {
+  if (registrado) return;
+  addProtocol('om', (parametros, cancelar) => omProtocol(parametros, cancelar));
+  registrado = true;
+}
+
+/** Franja de la escala: desde este valor (incluido) hasta el inicio de la siguiente. */
+export interface FranjaColor {
+  readonly desde: number;
+  readonly rgba: readonly [number, number, number, number];
+}
+
+export interface EscalaOm {
+  /** Unidad en la que la librería interpreta los valores. */
+  readonly unidad: string;
+  /** En orden. Debajo del primer corte se usa el primer color y desde el último, el último. */
+  readonly franjas: readonly FranjaColor[];
+}
+
+/**
+ * Escala de colores con la que la librería dibuja una variable, en modo claro.
+ * Sin `color_blend`, la librería pinta franjas de color fijo, sin degradé.
+ */
+export function escalaOpenMeteo(variable: string): EscalaOm {
+  const escala = getColorScale(variable, false);
+  if (escala.type !== 'breakpoint') {
+    throw new Error(`La escala de ${variable} no es por cortes: la leyenda no sabe dibujarla`);
+  }
+  const franjas = escala.breakpoints.map((desde, i): FranjaColor => {
+    const [r, g, b, a] = escala.colors[i] ?? [0, 0, 0, 0];
+    return { desde, rgba: [r, g, b, a] };
+  });
+  return { unidad: escala.unit, franjas };
+}
+
+const PREFIJO = 'om://';
+
+/**
+ * URL om:// de un archivo de corrida para MapLibre, con la variable y la
+ * duración del paso que termina en esa hora. La librería la usa para pasar
+ * las acumuladas (lluvia) a valores por hora.
+ */
+export function urlCapaOm(
+  urlArchivo: string,
+  variable: string,
+  horaValidez: Date,
+  horasValidez: readonly Date[],
+): string {
+  const parametros = new URLSearchParams({ variable });
+  const horas = deltaTimeHoursAt(horaValidez, [...horasValidez]);
+  if (horas !== undefined) parametros.set('delta_time_hours', String(horas));
+  return `${PREFIJO}${urlArchivo}?${parametros.toString()}`;
+}
+
+export interface CapaOm {
+  readonly urlArchivo: string;
+  readonly variable: string;
+  /** Duración del paso que termina en la hora de validez, si la URL la trae. */
+  readonly horasPaso: number | null;
+}
+
+/** Lee una URL armada por `urlCapaOm`. */
+export function leerUrlCapaOm(url: string): CapaOm | null {
+  if (!url.startsWith(PREFIJO)) return null;
+  const [urlArchivo = '', consulta = ''] = url.slice(PREFIJO.length).split('?');
+  const parametros = new URLSearchParams(consulta);
+  const variable = parametros.get('variable');
+  if (variable === null) return null;
+  const horas = parametros.get('delta_time_hours');
+  return { urlArchivo, variable, horasPaso: horas === null ? null : Number(horas) };
+}
+
+/** La librería muestra esta variable por hora, dividiendo el total del paso por su duración. */
+export function seMuestraPorHora(variable: string): boolean {
+  return variableUsesDeltaTime(variable);
+}

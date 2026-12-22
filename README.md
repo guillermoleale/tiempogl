@@ -25,4 +25,6 @@ Copyright (C) 2026 Guillermo Leale.
 
 Este programa es software libre: se puede redistribuir y modificar bajo los términos de la Licencia Pública General GNU publicada por la Free Software Foundation, versión 2 o, a elección, cualquier versión posterior (GPL-2.0-or-later). El texto de la versión 2 está en [LICENSE](LICENSE).
 
+El sitio compilado incluye `@openmeteo/file-reader` y `@openmeteo/file-format-wasm`, que son GPL-2.0-only (dependencias de `@openmeteo/weather-map-layer`). Por eso el sitio compilado, como conjunto, se distribuye bajo la GPL versión 2.
+
 Se distribuye con la esperanza de que sea útil, pero SIN NINGUNA GARANTÍA, ni siquiera la garantía implícita de COMERCIABILIDAD o APTITUD PARA UN PROPÓSITO PARTICULAR.

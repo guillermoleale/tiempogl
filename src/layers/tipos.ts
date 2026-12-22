@@ -1,4 +1,6 @@
+import type { VariablePronostico } from '../config';
 import type { ProductoGibs } from '../sources/gibs';
+import type { EscalaOm } from './om';
 
 /** Definición de una capa de satélite observada. */
 export interface CapaSatelite {
@@ -18,5 +20,25 @@ export interface CapaSatelite {
   /** Unidades de la escala, o null si no hay. */
   readonly unidades: string | null;
   /** Texto que reemplaza a la leyenda cuando no hay escala. */
+  readonly notaLeyenda: string | null;
+}
+
+/** Definición de una capa de pronóstico de Open-Meteo. */
+export interface CapaPronostico {
+  readonly id: string;
+  /** Nombre para el selector y el encabezado. */
+  readonly nombre: string;
+  readonly variable: VariablePronostico;
+  /** Unidad de los datos y de la escala de colores, tal como la usa la librería. */
+  readonly unidadesDatos: string;
+  /** Unidad en la que se muestran los rótulos de la leyenda. */
+  readonly unidades: string;
+  /** Pasa un valor de la escala a la unidad mostrada. Solo cambia rótulos, nunca datos ni colores. */
+  readonly aUnidadMostrada: (valor: number) => number;
+  /** Cortes de la escala que llevan rótulo en la leyenda, en unidades de los datos. */
+  readonly rotulos: readonly number[];
+  /** Escala con la que se dibuja la capa. */
+  readonly escala: EscalaOm;
+  /** Aclaración bajo la leyenda, si hace falta. */
   readonly notaLeyenda: string | null;
 }

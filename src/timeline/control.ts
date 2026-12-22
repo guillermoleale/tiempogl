@@ -94,6 +94,7 @@ export class BarraTiempo {
     this.pista.style.background = gradientePista(eje);
     this.marcaAhora.style.left = `${((eje.indiceCorte / Math.max(1, n)) * 100).toFixed(3)}%`;
     this.contenedor.dataset['cuadros'] = String(indicesConImagen(eje).length);
+    this.contenedor.dataset['corte'] = String(eje.indiceCorte);
     this.mostrarSalida();
     if (this.reproduciendo && indicesConImagen(eje).length === 0) this.pausar();
   }

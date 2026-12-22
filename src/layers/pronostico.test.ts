@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { MODELOS } from '../config';
+import { CAPAS_PRONOSTICO } from './index';
+import { leerUrlCapaOm, seMuestraPorHora, urlCapaOm } from './om';
+import { pronosticoRafagas } from './pronostico-rafagas';
+
+const horas = ['2026-12-26T05:00Z', '2026-12-26T06:00Z', '2026-12-26T09:00Z', '2026-12-26T15:00Z'].map(
+  (h) => new Date(h),
+);
+const archivo = 'https://openmeteo.s3.amazonaws.com/data_spatial/ecmwf_ifs/2026/12/22/1200Z/2026-12-26T0900.om';
+
+describe('URL om:// de una capa', () => {
+  it('lleva la variable y la duración del paso que termina en esa hora', () => {
+    const url = urlCapaOm(archivo, 'precipitation', new Date('2026-12-26T09:00Z'), horas);
+    expect(url).toBe(`om://${archivo}?variable=precipitation&delta_time_hours=3`);
+    expect(leerUrlCapaOm(url)).toEqual({ urlArchivo: archivo, variable: 'precipitation', horasPaso: 3 });
+  });
+
+  it('usa el paso de 6 h y, en la primera hora, el paso siguiente', () => {
+    expect(leerUrlCapaOm(urlCapaOm(archivo, 'cape', new Date('2026-12-26T15:00Z'), horas))?.horasPaso).toBe(6);
+    expect(leerUrlCapaOm(urlCapaOm(archivo, 'cape', new Date('2026-12-26T05:00Z'), horas))?.horasPaso).toBe(1);
+  });
+
+  it('no lee URLs que no son om://', () => {
+    expect(leerUrlCapaOm(archivo)).toBeNull();
+  });
+
+  it('solo la precipitación se muestra por hora', () => {
+    expect(CAPAS_PRONOSTICO.filter((c) => seMuestraPorHora(c.variable)).map((c) => c.id)).toEqual(['precipitacion']);
+  });
+});
+
+describe('capas de pronóstico', () => {
+  it.each(CAPAS_PRONOSTICO.map((c) => [c.id, c] as const))(
+    '%s: la escala de la librería está en las unidades que declara la capa',
+    (_id, capa) => {
+      expect(capa.escala.unidad).toBe(capa.unidadesDatos);
+    },
+  );
+
+  it.each(CAPAS_PRONOSTICO.map((c) => [c.id, c] as const))('%s: cada rótulo cae en un corte de la escala', (_id, capa) => {
+    const cortes = capa.escala.franjas.map((f) => f.desde);
+    for (const rotulo of capa.rotulos) expect(cortes).toContain(rotulo);
+  });
+
+  it('las ráfagas se rotulan en km/h sin tocar la escala en m/s', () => {
+    expect(pronosticoRafagas.escala.unidad).toBe('m/s');
+    expect(pronosticoRafagas.rotulos.map((v) => pronosticoRafagas.aUnidadMostrada(v))).toEqual([0, 18, 36, 65, 90, 144]);
+  });
+
+  it('cada modelo tiene un dominio para cada capa', () => {
+    for (const modelo of MODELOS) {
+      for (const capa of CAPAS_PRONOSTICO) expect(modelo.dominios[capa.variable].id).not.toBe('');
+    }
+  });
+});

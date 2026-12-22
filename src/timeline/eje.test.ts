@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   armarEje,
   buscarPaso,
+  buscarPasoCercano,
   indicesConImagen,
   indiceUltimaImagen,
   pasosObservados,
@@ -76,5 +77,25 @@ describe('armarEje', () => {
 describe('redondearAbajo', () => {
   it('redondea al múltiplo anterior en UTC', () => {
     expect(redondearAbajo(d('2026-12-22T17:59:59Z'), 10).toISOString()).toBe('2026-12-22T17:50:00.000Z');
+  });
+});
+
+describe('buscarPasoCercano', () => {
+  const publicadas = new Set<number>();
+  const ecmwf = armarEje(ahora, publicadas, [d('2026-12-26T06:00Z'), d('2026-12-26T09:00Z')], 120, 10);
+  const gfs = armarEje(ahora, publicadas, [d('2026-12-26T06:00Z'), d('2026-12-26T07:00Z'), d('2026-12-26T08:00Z')], 120, 10);
+
+  it('con otro modelo conserva la hora si existe y, si no, va a la de pronóstico más cercana', () => {
+    const nueve = ecmwf.pasos[14];
+    if (!nueve) throw new Error('falta el paso');
+    expect(gfs.pasos[buscarPasoCercano(gfs, nueve)]?.hora.toISOString()).toBe('2026-12-26T08:00:00.000Z');
+    const seis = gfs.pasos[13];
+    if (!seis) throw new Error('falta el paso');
+    expect(ecmwf.pasos[buscarPasoCercano(ecmwf, seis)]?.hora.toISOString()).toBe('2026-12-26T06:00:00.000Z');
+  });
+
+  it('para lo observado no busca aproximaciones', () => {
+    const observado = { tipo: 'observado', hora: d('2026-12-22T10:00Z'), disponible: true } as const;
+    expect(buscarPasoCercano(ecmwf, observado)).toBe(-1);
   });
 });

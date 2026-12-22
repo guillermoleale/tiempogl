@@ -1,4 +1,4 @@
-import type { CapaSatelite } from '../layers';
+import type { CapaPronostico, CapaSatelite, FranjaColor } from '../layers';
 import type { EscalaGibs } from '../sources/gibs';
 import { el } from './dom';
 
@@ -21,6 +21,7 @@ export function posicionValor(escala: EscalaGibs, valor: number): number | null 
 }
 
 export function dibujarLeyenda(contenedor: HTMLElement, capa: CapaSatelite, escala: EscalaGibs | null, error: string | null): void {
+  contenedor.dataset['capa'] = capa.id;
   if (capa.escalaGibs === null) {
     contenedor.replaceChildren(el('div', { clase: 'nota', texto: capa.notaLeyenda ?? '' }));
     return;
@@ -47,4 +48,52 @@ export function dibujarLeyenda(contenedor: HTMLElement, capa: CapaSatelite, esca
     marcas,
     el('div', { clase: 'fuente', texto: `De ${escala.minimo} a ${escala.maximo} · escala de NASA GIBS` }),
   );
+}
+
+/** Gradiente CSS con las franjas de una escala de Open-Meteo, de igual ancho y con su transparencia. */
+export function gradienteFranjas(franjas: readonly FranjaColor[]): string {
+  const n = franjas.length;
+  const paradas = franjas.map((f, i) => {
+    const [r, g, b, a] = f.rgba;
+    const color = `rgba(${String(r)},${String(g)},${String(b)},${String(a)})`;
+    return `${color} ${((i / n) * 100).toFixed(2)}% ${(((i + 1) / n) * 100).toFixed(2)}%`;
+  });
+  return `linear-gradient(to right, ${paradas.join(', ')})`;
+}
+
+/** Posición (0 a 1) del corte donde empieza la franja de ese valor, o null si no es un corte. */
+export function posicionCorte(franjas: readonly FranjaColor[], valor: number): number | null {
+  const i = franjas.findIndex((f) => f.desde === valor);
+  return i < 0 ? null : i / franjas.length;
+}
+
+const numero = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+
+/** Rótulo de un corte en la unidad que muestra la capa. */
+export function textoRotulo(capa: CapaPronostico, valor: number): string {
+  return numero.format(capa.aUnidadMostrada(valor));
+}
+
+/** Leyenda de una capa de pronóstico, con la escala con la que se dibuja. */
+export function dibujarLeyendaPronostico(contenedor: HTMLElement, capa: CapaPronostico): void {
+  const { franjas } = capa.escala;
+  const marcas = el('div', { clase: 'marcas' });
+  for (const valor of capa.rotulos) {
+    const posicion = posicionCorte(franjas, valor);
+    if (posicion === null) continue;
+    const marca = el('span', { texto: textoRotulo(capa, valor) });
+    marca.style.left = `${(posicion * 100).toFixed(2)}%`;
+    marcas.append(marca);
+  }
+  const barra = el('div', { clase: 'barra-escala con-borde' });
+  barra.style.background = gradienteFranjas(franjas);
+  const filas: Node[] = [
+    el('div', { clase: 'titulo', texto: `${capa.nombre} (${capa.unidades})` }),
+    barra,
+    marcas,
+    el('div', { clase: 'fuente', texto: 'Escala de colores de Open-Meteo' }),
+  ];
+  if (capa.notaLeyenda !== null) filas.push(el('div', { clase: 'nota', texto: capa.notaLeyenda }));
+  contenedor.dataset['capa'] = capa.id;
+  contenedor.replaceChildren(...filas);
 }

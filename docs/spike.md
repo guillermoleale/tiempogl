@@ -162,6 +162,7 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
 
    Los dos coinciden. Pero después de +90 h ni el mapa ni la API tienen detalle horario real de ECMWF.
 4. **Horizonte de ECMWF en el mapa.** La corrida 06Z llega a +144 h en el mapa. La API da 15 días. El plan ya pide leer el horizonte de `valid_times`, así que no hay que cambiar nada.
+   - Visto al empezar la Fase 3: la corrida 12Z del 22/12 tiene 145 horas de validez y llega a +360 h (06/01 12Z). El horizonte cambia según la corrida.
 5. **Panel y capa.** Para temperatura a las 18Z en Rosario:
    - La capa en el punto exacto da 31,53 °C.
    - La capa en la celda que usa la API da 31,50 °C.
@@ -171,6 +172,13 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
    Para que coincidan, la API se pide con `elevation=nan` y la capa se lee en la celda que devuelve la API. La librería trae `getValueFromLatLong` para leer la capa en un punto. Es un dato para la Fase 4.
 6. **Tiempo de la primera carga.** La primera carga de una variable tardó entre 5 y 19 s con aislamiento, según variable y modelo: temperatura de ECMWF 19 s, precipitación 9 s, GFS 5 a 6 s. Es una sola medición, sobre una sola conexión.
 7. **Retención en S3.** Los `.om` llevan `x-amz-expiration` con la regla `DeleteSpatialDataOlderThan7Days`: se borran a los 7 días.
+8. **Encontrado en la Fase 3: la API y S3 pueden estar en corridas distintas.** El 22/12 cerca de las 19:50 UTC, `latest.json` de `ecmwf_ifs` en S3 ya era la corrida 12Z, pero la API por punto con `models=ecmwf_ifs` seguía en la 06Z. Comparado para el 23/12 00Z, en Rosario (-32,95 -60,65) y en Córdoba (-31,4 -64,2):
+   - Con el archivo de la corrida 12Z no coincidía ninguna variable de ECMWF. Por ejemplo, CAPE en Rosario: capa 1740, API 2770 J/kg.
+   - Con el archivo de la corrida 06Z coincidieron: CAPE 2769,99 y 3360,02 contra 2770 y 3360 de la API, y temperatura 25,20 contra 25,2 °C.
+   - En GFS (`ncep_gfs013` y `ncep_gfs025`, corrida 12Z en los dos lados) coincidieron las 10 comparaciones: precipitación, nubosidad, temperatura, CAPE y ráfagas. Las ráfagas de la capa están en m/s, como las de la API con `wind_speed_unit=ms`.
+
+   La API no informa qué corrida usa. Es un dato para la Fase 4: el panel y la capa pueden mostrar corridas distintas sin que se note.
+9. **Archivo de corrida fijo en el mapa (Fase 3).** La capa se pide como `om://…/{dominio}/AAAA/MM/DD/HHMMZ/AAAA-MM-DDTHHMM.om?variable=…&delta_time_hours=N`, en lugar de `latest.json?time_step=valid_times_N`. Funciona igual, y `delta_time_hours` se respeta: con 3 h, la precipitación del 27/12 00Z da 2,0 mm/h y con 1 h da 6,0 en el mismo punto. Con 6 h, el 30/12 00Z, 0,617 contra 3,7.
 
 ## URLs confirmadas
 
@@ -179,6 +187,7 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
 | Metadatos de la última corrida | `https://openmeteo.s3.amazonaws.com/data_spatial/{dominio}/latest.json` |
 | Archivo de una hora de una corrida | `https://openmeteo.s3.amazonaws.com/data_spatial/{dominio}/YYYY/MM/DD/HHMMZ/YYYY-MM-DDTHHMM.om` |
 | Capa en MapLibre | `om://https://openmeteo.s3.amazonaws.com/data_spatial/{dominio}/latest.json?variable={var}&time_step=valid_times_{N}` |
+| Capa en MapLibre, corrida fija (Fase 3) | `om://https://openmeteo.s3.amazonaws.com/data_spatial/{dominio}/YYYY/MM/DD/HHMMZ/YYYY-MM-DDTHHMM.om?variable={var}&delta_time_hours={N}` |
 | API por punto | `https://api.open-meteo.com/v1/forecast?latitude=..&longitude=..&hourly=..&models=..` |
 | Tile GIBS con hora | `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/{capa}/default/{hora}/{TileMatrixSet}/{z}/{y}/{x}.png` |
 | Horas disponibles en GIBS | `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/1.0.0/{capa}/default/{TileMatrixSet}/all/{inicio}--{fin}.xml` |
@@ -190,7 +199,8 @@ No son decisiones de la Fase 0. Quedan anotados para la fase que los toca.
 
 - **Fase 1 (resuelto):** licencia GPL-2.0-or-later, `require-corp` en `public/_headers` y CORS confirmado desde `https://tiempogl.pages.dev`.
 - **Fase 2:** la ventana de «-2 h a ahora» va a tener los últimos 20 a 60 min sin imagen. La última hora puede tener huecos o estar incompleta. Usar DescribeDomains, nunca `default` ni `GetCapabilities`.
-- **Fase 3:** qué hacer con GFS (dos dominios) y con ICON (sin capas en el mapa). El viento llega como componentes u/v.
+- **Fase 3 (resuelto):** GFS usa un dominio por variable y ICON quedó fuera del selector del mapa. El viento en componentes u/v no hizo falta: la capa es de ráfagas.
+- **Fase 4:** la API por punto puede estar en otra corrida que la capa (punto 8 de «Otras diferencias»).
 - **Fase 4:** usar `elevation=nan` y leer la capa en la celda de la API. Después de +90 h, ECMWF va cada 3 h en el mapa, y la API reparte cada total de 3 h en partes iguales por hora.
 - **Fase 5:** la probabilidad de precipitación en el mapa existe solo en el ensamble ECMWF (`ecmwf_ifs025_ensemble`).
 
