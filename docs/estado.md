@@ -9,7 +9,7 @@ Bitácora de avance por fase. La más reciente va arriba.
 - Prueba de Playwright `e2e/panel.spec.ts`, con dos casos:
   - **Panel contra API.** En Rosario, con temperatura, seis horas adelante (paso de 1 h en los tres modelos). Para ECMWF IFS, GFS 0,13° e ICON global, la prueba pide la API por su cuenta y busca la hora por su marca unix, sin usar el código del panel. Compara el valor sin formato, el texto de la celda, la celda de la grilla, la corrida y el fin de la corrida contra `meta.json`. Lee la corrida antes y después de su pedido; si cambió, repite una vez.
   - **Panel contra capa.** Un clic en el mapa elige otro punto. Con GFS y temperatura, tres pasos adelante, compara la capa, el panel y la API para la misma celda, hora y corrida, y vuelve a Rosario con el botón. Si la API y el mapa están en corridas distintas, lo anota y no compara.
-- Pasó en local. Las pruebas de las Fases 1 a 3 siguen pasando.
+- Pasó en local y contra `https://tiempogl.pages.dev`, con el commit `1f2c943` desplegado. En las dos corridas, el caso panel contra capa comparó de verdad: GFS 0,13° estaba en la corrida 12Z en la API y en el mapa. Las pruebas de las Fases 1 a 3 siguen pasando.
 - Revisado en Chrome, mirando el mapa: las cinco capas con ECMWF IFS y con GFS, pintadas por celda. Con GFS, la capa y el panel dieron el mismo número en las cinco. Con ECMWF, el mapa estaba en la corrida 12Z y la API en la 06Z; el panel lo avisó.
 
 Qué se hizo:
