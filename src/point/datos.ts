@@ -1,0 +1,144 @@
+// Caché en memoria de las series por punto y por corrida.
+
+import { REFRESCO_MODELO_MS, type VariablePronostico } from '../config';
+import { type CorridaApi, pedirCorridaApi, pedirSeriePunto, type SeriePunto } from '../sources/puntual';
+
+/** De dónde salen los datos. Las pruebas pasan una fuente falsa. */
+export interface FuentePuntual {
+  pedirCorrida(dominio: string): Promise<CorridaApi>;
+  pedirSerie(dominio: string, lat: number, lon: number, variables: readonly VariablePronostico[]): Promise<SeriePunto>;
+}
+
+const FUENTE_API: FuentePuntual = { pedirCorrida: pedirCorridaApi, pedirSerie: pedirSeriePunto };
+
+/** Serie de un dominio junto con la corrida que la API confirmó para ella. */
+export interface SerieConCorrida {
+  readonly serie: SeriePunto;
+  readonly corrida: CorridaApi;
+}
+
+interface EstadoCorrida {
+  readonly corrida: CorridaApi | null;
+  readonly error: Error | null;
+  readonly pedido: number;
+}
+
+/** Series que se guardan como máximo. Al pasarse, se borran las más viejas. */
+const MAXIMO_SERIES = 64;
+/** Pedidos de una serie si la corrida cambia en el medio. */
+const INTENTOS = 2;
+
+function mismaCorrida(a: CorridaApi, b: CorridaApi): boolean {
+  return a.horaCorrida.getTime() === b.horaCorrida.getTime() && a.finCorrida.getTime() === b.finCorrida.getTime();
+}
+
+function claveSerie(dominio: string, lat: number, lon: number, corrida: CorridaApi): string {
+  return [dominio, lat, lon, corrida.horaCorrida.toISOString(), corrida.finCorrida.toISOString()].join('|');
+}
+
+function comoError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error));
+}
+
+/**
+ * Pide cada serie una vez por punto y por corrida. La corrida se lee antes y
+ * después de pedir la serie: si cambió en el medio, la serie se vuelve a pedir.
+ * Así la corrida que se muestra es la de los datos.
+ */
+export class DatosPunto {
+  private readonly corridas = new Map<string, EstadoCorrida>();
+  private readonly pedidosCorrida = new Map<string, Promise<CorridaApi>>();
+  private readonly guardadas = new Map<string, SerieConCorrida>();
+  private readonly enCurso = new Map<string, Promise<SerieConCorrida>>();
+
+  constructor(
+    private readonly fuente: FuentePuntual = FUENTE_API,
+    private readonly reloj: () => number = Date.now,
+    private readonly refrescoMs = REFRESCO_MODELO_MS,
+  ) {}
+
+  /**
+   * Corrida que sirve la API para un dominio. Se vuelve a pedir si pasaron más de
+   * `refrescoMs` desde el último pedido, o siempre si `fresca` es true.
+   */
+  corrida(dominio: string, fresca = false): Promise<CorridaApi> {
+    const enCurso = this.pedidosCorrida.get(dominio);
+    if (enCurso !== undefined && !fresca) return enCurso;
+    const estado = this.corridas.get(dominio);
+    if (!fresca && estado !== undefined && this.reloj() - estado.pedido < this.refrescoMs) {
+      return estado.corrida !== null ? Promise.resolve(estado.corrida) : Promise.reject(estado.error ?? new Error('sin corrida'));
+    }
+    const pedido = this.reloj();
+    const promesa = this.fuente.pedirCorrida(dominio).then(
+      (corrida) => {
+        this.corridas.set(dominio, { corrida, error: null, pedido });
+        return corrida;
+      },
+      (error: unknown) => {
+        const e = comoError(error);
+        this.corridas.set(dominio, { corrida: null, error: e, pedido });
+        throw e;
+      },
+    );
+    const limpiar = (): void => {
+      if (this.pedidosCorrida.get(dominio) === promesa) this.pedidosCorrida.delete(dominio);
+    };
+    promesa.then(limpiar, limpiar);
+    this.pedidosCorrida.set(dominio, promesa);
+    return promesa;
+  }
+
+  /** Serie de un punto para un dominio, de la corrida que sirve la API. */
+  async serie(
+    dominio: string,
+    variables: readonly VariablePronostico[],
+    lat: number,
+    lon: number,
+  ): Promise<SerieConCorrida> {
+    const antes = await this.corrida(dominio);
+    const clave = claveSerie(dominio, lat, lon, antes);
+    const guardada = this.guardadas.get(clave);
+    if (guardada !== undefined) return guardada;
+    let promesa = this.enCurso.get(clave);
+    if (promesa === undefined) {
+      promesa = this.pedirConfirmada(dominio, variables, lat, lon, antes).then((resultado) => {
+        this.guardar(claveSerie(dominio, lat, lon, resultado.corrida), resultado);
+        return resultado;
+      });
+      const enCurso = promesa;
+      const limpiar = (): void => {
+        if (this.enCurso.get(clave) === enCurso) this.enCurso.delete(clave);
+      };
+      enCurso.then(limpiar, limpiar);
+      this.enCurso.set(clave, enCurso);
+    }
+    return promesa;
+  }
+
+  private async pedirConfirmada(
+    dominio: string,
+    variables: readonly VariablePronostico[],
+    lat: number,
+    lon: number,
+    antes: CorridaApi,
+  ): Promise<SerieConCorrida> {
+    let corrida = antes;
+    for (let intento = 0; intento < INTENTOS; intento++) {
+      const serie = await this.fuente.pedirSerie(dominio, lat, lon, variables);
+      const despues = await this.corrida(dominio, true);
+      if (mismaCorrida(corrida, despues)) return { serie, corrida: despues };
+      corrida = despues;
+    }
+    throw new Error('La corrida cambió mientras se pedían los datos. Se vuelve a intentar en el próximo refresco.');
+  }
+
+  private guardar(clave: string, resultado: SerieConCorrida): void {
+    this.guardadas.delete(clave);
+    this.guardadas.set(clave, resultado);
+    while (this.guardadas.size > MAXIMO_SERIES) {
+      const masVieja = this.guardadas.keys().next().value;
+      if (masVieja === undefined) break;
+      this.guardadas.delete(masVieja);
+    }
+  }
+}

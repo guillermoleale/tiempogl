@@ -22,6 +22,8 @@ const ECMWF_IFS: DominioOpenMeteo = { id: 'ecmwf_ifs', nombre: 'ECMWF IFS' };
 // GFS está repartido en dos dominios en S3 (ver docs/spike.md, supuesto 4).
 const GFS_013: DominioOpenMeteo = { id: 'ncep_gfs013', nombre: 'GFS 0,13°' };
 const GFS_025: DominioOpenMeteo = { id: 'ncep_gfs025', nombre: 'GFS 0,25°' };
+// En la API, `dwd_icon` es ICON global: su meta.json redirige a `dwd_icon_global_native`.
+const ICON_GLOBAL: DominioOpenMeteo = { id: 'dwd_icon', nombre: 'ICON global' };
 
 /** Modelos del selector, en orden. El primero es el modelo por defecto. */
 export const MODELOS: readonly [ModeloPronostico, ...ModeloPronostico[]] = [
@@ -49,13 +51,38 @@ export const MODELOS: readonly [ModeloPronostico, ...ModeloPronostico[]] = [
   },
 ];
 
+/**
+ * Modelos del panel numérico, en orden. ICON va solo en el panel: la librería
+ * del mapa no lee sus archivos (ver docs/spike.md).
+ */
+export const MODELOS_PANEL: readonly [ModeloPronostico, ...ModeloPronostico[]] = [
+  ...MODELOS,
+  {
+    id: 'icon',
+    nombre: 'ICON',
+    dominios: {
+      precipitation: ICON_GLOBAL,
+      cloud_cover: ICON_GLOBAL,
+      cape: ICON_GLOBAL,
+      wind_gusts_10m: ICON_GLOBAL,
+      temperature_2m: ICON_GLOBAL,
+    },
+  },
+];
+
 /** Nombre para mostrar de un dominio, o su identificador si no está en la lista. */
 export function nombreDominio(id: string): string {
-  for (const modelo of MODELOS) {
+  for (const modelo of MODELOS_PANEL) {
     for (const dominio of Object.values(modelo.dominios)) if (dominio.id === id) return dominio.nombre;
   }
   return id;
 }
+
+/** Punto fijo del panel numérico. El mapa arranca centrado acá. */
+export const PUNTO_FIJO = { nombre: 'Rosario', lat: -32.95, lon: -60.65 } as const;
+
+/** Decimales con que se redondea el punto elegido: la caché y todos los pedidos usan ese punto. */
+export const DECIMALES_PUNTO = 3;
 
 /** Zona horaria en la que se muestran las horas. Internamente todo va en UTC. */
 export const ZONA_HORARIA = 'America/Argentina/Cordoba';

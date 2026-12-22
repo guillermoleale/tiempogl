@@ -9,6 +9,7 @@ export const pronosticoCape: CapaPronostico = {
   unidadesDatos: 'J/kg',
   unidades: 'J/kg',
   aUnidadMostrada: (valor) => valor,
+  decimales: 0,
   rotulos: [0, 250, 1000, 2000, 3000, 4000],
   escala: escalaOpenMeteo('cape'),
   notaLeyenda: null,

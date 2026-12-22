@@ -19,6 +19,6 @@ export const CAPAS_PRONOSTICO: readonly [CapaPronostico, ...CapaPronostico[]] = 
   pronosticoTemperatura,
 ];
 
-export { leerUrlCapaOm, registrarProtocoloOm, seMuestraPorHora, urlCapaOm } from './om';
-export type { CapaOm, EscalaOm, FranjaColor } from './om';
+export { celdaEnPunto, leerUrlCapaOm, registrarProtocoloOm, seMuestraPorHora, urlCapaOm, valorEnPunto } from './om';
+export type { CapaOm, ContornoCelda, EscalaOm, FranjaColor } from './om';
 export type { CapaPronostico, CapaSatelite } from './tipos';

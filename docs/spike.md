@@ -180,6 +180,23 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
 
    La API no informa qué corrida usa. Es un dato para la Fase 4: el panel y la capa pueden mostrar corridas distintas sin que se note.
 9. **Archivo de corrida fijo en el mapa (Fase 3).** La capa se pide como `om://…/{dominio}/AAAA/MM/DD/HHMMZ/AAAA-MM-DDTHHMM.om?variable=…&delta_time_hours=N`, en lugar de `latest.json?time_step=valid_times_N`. Funciona igual, y `delta_time_hours` se respeta: con 3 h, la precipitación del 27/12 00Z da 2,0 mm/h y con 1 h da 6,0 en el mismo punto. Con 6 h, el 30/12 00Z, 0,617 contra 3,7.
+10. **Encontrado al planear la Fase 4: qué corrida sirve la API, y hasta dónde.** `https://api.open-meteo.com/data/{dominio}/static/meta.json` tiene CORS y trae `last_run_initialisation_time` (la corrida que usa la API) y `data_end_time` (hasta dónde llega esa corrida, sin incluir esa hora). El 22/12 a las 20:30 UTC:
+   - `ecmwf_ifs`: corrida 06Z, hasta el 28/12 07Z (+145 h). En S3 ya estaba la 12Z.
+   - `ncep_gfs013` y `ncep_gfs025`: corrida 12Z, como en S3.
+   - `dwd_icon`: redirige a `dwd_icon_global_native`, corrida 12Z.
+
+   Pero la API con `models=ecmwf_ifs` devolvió 361 horas, hasta el 06/01 00Z: pasado el 28/12 07Z completa con una corrida anterior (la 00Z llega justo a +360 h). La serie de la API mezcla corridas, y la respuesta no lo dice. PLAN.md dice que ECMWF se entrega hasta 15 días; es cierto, pero no todo de la misma corrida.
+11. **Encontrado al empezar la Fase 4: cómo dibuja la capa y qué celda lee.** Prueba del 22/12 en el navegador con la librería 0.3.4 y la API con `elevation=nan` y `cell_selection=nearest`. Hora 23/12 00Z, misma corrida en los dos lados: ECMWF 06Z, GFS 12Z.
+   - **La capa se dibuja interpolada.** La librería pinta con interpolación lineal entre los puntos de la grilla: `interpolation=linear` es su valor por defecto. El color de un punto mezcla las celdas vecinas. En Rosario, la temperatura de ECMWF da 24,97 °C en el mapa y 25,2 °C en la celda. Con `interpolation=nearest` en la URL om://, cada celda se pinta con su propio valor.
+   - **GFS:** con `interpolation=nearest`, la librería eligió la misma celda que la API en todos los puntos (40 de 40 en `ncep_gfs013`, 6 de 6 en `ncep_gfs025`) y el valor coincidió.
+   - **ECMWF IFS** (grilla gaussiana reducida O1280): la librería eligió la misma celda que la API en 32 de 40 puntos. En los otros 8 eligió una celda vecina. Leída en las coordenadas que devuelve la API, que son el centro de su celda, la capa dio el mismo valor en 40 de 40 puntos.
+   - **Redondeo:** la API redondea, a un decimal o a enteros según la variable, y la librería da el valor del archivo, por ejemplo 20,049999 contra 20,1. La diferencia máxima fue 0,05. El redondeo común da otra cifra en 3 de 30 temperaturas. Multiplicar en float32 y redondear las mitades lejos del cero reproduce la cifra de la API en las 270 comparaciones.
+   - **Segunda prueba**, 30 puntos por caso:
+     - ECMWF 06Z: temperatura, nubosidad, CAPE y ráfagas a las 00Z del 23/12; precipitación con paso de 1 h (25/12 21Z) y con paso de 3 h (26/12 03Z, `delta_time_hours=3`).
+     - GFS 12Z: precipitación, nubosidad y CAPE.
+     - Igual que la app, la capa se agregó con la URL sin `interpolation` y se leyó con `interpolation=nearest`, en las coordenadas de la API. Coincidieron los 270 valores, con lluvia en 13 a 27 puntos por caso.
+     - Con paso de 3 h, la API reparte el total en partes iguales, y la capa muestra ese total dividido por 3. Por ejemplo, 2,1667 en la capa y 2,2 en la API.
+   - **Decisión, aprobada el 22/12:** las capas se dibujan con `interpolation=nearest`. El panel lee la capa en el centro de la celda que devuelve la API, redondea como la API y marca esa celda en el mapa.
 
 ## URLs confirmadas
 

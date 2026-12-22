@@ -3,7 +3,9 @@
 
 import {
   deltaTimeHoursAt,
+  getCellFromLatLong,
   getColorScale,
+  getValueFromLatLong,
   omProtocol,
   variableUsesDeltaTime,
 } from '@openmeteo/weather-map-layer';
@@ -50,9 +52,16 @@ export function escalaOpenMeteo(variable: string): EscalaOm {
 const PREFIJO = 'om://';
 
 /**
- * URL om:// de un archivo de corrida para MapLibre, con la variable y la
- * duración del paso que termina en esa hora. La librería la usa para pasar
- * las acumuladas (lluvia) a valores por hora.
+ * Cómo la librería pasa de la grilla al mapa. Con `nearest`, cada celda se pinta
+ * con su propio valor; su valor por defecto, `linear`, mezcla celdas vecinas
+ * (ver docs/spike.md, punto 11).
+ */
+const INTERPOLACION = 'nearest';
+
+/**
+ * URL om:// de un archivo de corrida para MapLibre, con la variable, la
+ * duración del paso que termina en esa hora y la interpolación. La librería usa
+ * la duración para pasar las acumuladas (lluvia) a valores por hora.
  */
 export function urlCapaOm(
   urlArchivo: string,
@@ -63,6 +72,7 @@ export function urlCapaOm(
   const parametros = new URLSearchParams({ variable });
   const horas = deltaTimeHoursAt(horaValidez, [...horasValidez]);
   if (horas !== undefined) parametros.set('delta_time_hours', String(horas));
+  parametros.set('interpolation', INTERPOLACION);
   return `${PREFIJO}${urlArchivo}?${parametros.toString()}`;
 }
 
@@ -87,4 +97,26 @@ export function leerUrlCapaOm(url: string): CapaOm | null {
 /** La librería muestra esta variable por hora, dividiendo el total del paso por su duración. */
 export function seMuestraPorHora(variable: string): boolean {
   return variableUsesDeltaTime(variable);
+}
+
+/** Celda de la grilla: su contorno, como anillo cerrado de [lon, lat]. */
+export type ContornoCelda = readonly (readonly [number, number])[];
+
+/**
+ * Contorno de la celda que la capa lee en un punto. La capa tiene que estar
+ * cargada en el mapa. Devuelve null donde no hay datos.
+ */
+export async function celdaEnPunto(urlCapa: string, lat: number, lon: number): Promise<ContornoCelda | null> {
+  const contorno = await getCellFromLatLong(lat, lon, urlCapa);
+  return contorno === undefined || contorno.length === 0 ? null : contorno;
+}
+
+/**
+ * Valor de la capa en un punto, en las unidades de los datos, tal como está en
+ * el archivo: sin redondear. La capa tiene que estar cargada en el mapa.
+ * Devuelve null donde no hay datos.
+ */
+export async function valorEnPunto(urlCapa: string, lat: number, lon: number): Promise<number | null> {
+  const { value } = await getValueFromLatLong(lat, lon, urlCapa);
+  return Number.isFinite(value) ? value : null;
 }

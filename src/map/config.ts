@@ -1,3 +1,5 @@
+import { PUNTO_FIJO } from '../config';
+
 // Vista inicial del mapa: Rosario y alrededores.
-export const CENTRO_INICIAL = { lat: -32.95, lon: -60.65 } as const;
+export const CENTRO_INICIAL = { lat: PUNTO_FIJO.lat, lon: PUNTO_FIJO.lon } as const;
 export const ZOOM_INICIAL = 7;

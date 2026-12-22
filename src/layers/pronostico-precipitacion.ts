@@ -12,6 +12,7 @@ export const pronosticoPrecipitacion: CapaPronostico = {
   unidadesDatos: 'mm/h',
   unidades: 'mm/h',
   aUnidadMostrada: (valor) => valor,
+  decimales: 1,
   rotulos: [0.2, 1, 2, 4.5, 8, 12, 20, 30],
   escala: escalaOpenMeteo('precipitation'),
   notaLeyenda: null,

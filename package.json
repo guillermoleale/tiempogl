@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@openmeteo/weather-map-layer": "0.3.4",
-    "maplibre-gl": "6.23.1"
+    "maplibre-gl": "6.23.1",
+    "uplot": "1.6.32"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -29,9 +29,8 @@ body {
 }
 
 #encabezado {
-  top: 10px;
-  left: 10px;
-  max-width: 340px;
+  width: 360px;
+  box-sizing: border-box;
 }
 
 /* Columna de controles arriba a la derecha: los paneles se apilan solos. */
@@ -44,6 +43,14 @@ body {
   flex-direction: column;
   align-items: flex-end;
   gap: 8px;
+}
+
+/* Columna izquierda: encabezado y panel por punto, hasta arriba de la barra de tiempo. */
+.columna.izquierda {
+  left: 10px;
+  right: auto;
+  bottom: 142px;
+  align-items: flex-start;
 }
 
 .columna > .panel {
@@ -89,7 +96,7 @@ body {
 }
 
 #leyenda {
-  left: 10px;
+  right: 10px;
   /* Arriba de la barra de tiempo: 30 px de margen + unos 101 px de alto. */
   bottom: 142px;
   width: 300px;
@@ -278,4 +285,184 @@ legend {
 
 .rotulos .pronostico {
   color: var(--pronostico);
+}
+
+/* Panel por punto. */
+#panel-punto {
+  width: 360px;
+  box-sizing: border-box;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+#panel-punto .cabecera .coordenadas {
+  margin-left: 6px;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--suave);
+}
+
+#panel-punto .cabecera .fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#panel-punto .botones {
+  display: flex;
+  gap: 6px;
+}
+
+#panel-punto button {
+  border: 1px solid #cbd2d9;
+  border-radius: 6px;
+  background: #fff;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#panel-punto .cuerpo {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+#panel-punto .cuerpo[hidden] {
+  display: none;
+}
+
+#panel-punto .pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+#panel-punto .pestanas button {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+
+#panel-punto .pestanas button[aria-selected='true'] {
+  background: var(--texto);
+  border-color: var(--texto);
+  color: #fff;
+}
+
+#panel-punto .en-mapa {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+#panel-punto .titulo-chico {
+  color: var(--suave);
+}
+
+#panel-punto .grafico {
+  flex: none;
+}
+
+#panel-punto .tabla {
+  flex: none;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid #e4e7eb;
+  border-radius: 4px;
+}
+
+#panel-punto table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+#panel-punto caption {
+  text-align: left;
+  font-size: 11px;
+  color: var(--suave);
+  padding: 2px 6px;
+}
+
+#panel-punto thead th {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  font-weight: 600;
+  text-align: right;
+  padding: 2px 6px;
+  border-bottom: 1px solid #e4e7eb;
+  white-space: nowrap;
+}
+
+#panel-punto thead th:first-child,
+#panel-punto tbody th {
+  text-align: left;
+}
+
+#panel-punto tbody th {
+  font-weight: 400;
+  color: var(--suave);
+  white-space: nowrap;
+}
+
+#panel-punto td,
+#panel-punto tbody th {
+  padding: 1px 6px;
+}
+
+#panel-punto td {
+  text-align: right;
+}
+
+#panel-punto tr.elegida {
+  background: #fdf1e3;
+}
+
+#panel-punto td.celda-en-mapa {
+  outline: 2px solid var(--texto);
+  outline-offset: -2px;
+}
+
+.muestra {
+  display: inline-block;
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+#panel-punto .fuentes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 11px;
+  color: var(--suave);
+}
+
+#panel-punto .notas p {
+  margin: 0 0 2px;
+}
+
+#panel-punto .uplot {
+  font-family: inherit;
+}
+
+#panel-punto .u-legend {
+  font-size: 11px;
+  text-align: left;
+}
+
+#panel-punto .u-legend .u-series {
+  padding: 0 6px 0 0;
+}
+
+#panel-punto .u-legend .u-series > * {
+  padding: 0 2px;
 }

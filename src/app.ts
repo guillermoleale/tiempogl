@@ -20,7 +20,10 @@ import {
   urlCapaOm,
 } from './layers';
 import { PronosticoEnMapa } from './map/pronostico';
+import { PuntoEnMapa } from './map/punto';
 import { SateliteEnMapa } from './map/satelite';
+import { DatosPunto } from './point/datos';
+import { PanelPunto } from './point/panel';
 import { type EscalaGibs, horaDeUrlTile, pedirEscala, pedirHorasPublicadas } from './sources/gibs';
 import { leerUrlArchivo, type MetadatosCorrida, pedirMetadatosCorrida, urlArchivo } from './sources/openmeteo';
 import { BarraTiempo } from './timeline/control';
@@ -35,6 +38,7 @@ interface Elementos {
   readonly pronostico: HTMLElement;
   readonly leyenda: HTMLElement;
   readonly barra: HTMLElement;
+  readonly panel: HTMLElement;
 }
 
 /** Metadatos de la última corrida de un dominio, con la hora del último pedido. */
@@ -81,6 +85,8 @@ class App {
   private readonly satelite: SateliteEnMapa;
   private readonly pronostico: PronosticoEnMapa;
   private readonly barra: BarraTiempo;
+  private readonly marca: PuntoEnMapa;
+  private readonly panel: PanelPunto;
 
   constructor(
     mapa: MapLibreMap,
@@ -89,6 +95,13 @@ class App {
     this.satelite = new SateliteEnMapa(mapa);
     this.pronostico = new PronosticoEnMapa(mapa, this.opacidad, () => {
       this.dibujar();
+    });
+    this.marca = new PuntoEnMapa(mapa);
+    this.panel = new PanelPunto(ui.panel, new DatosPunto(), this.capaPronostico.variable, (punto, celda) => {
+      this.marca.mostrar(punto.lat, punto.lon, celda);
+    });
+    mapa.on('click', (evento) => {
+      this.panel.fijarPunto(evento.lngLat.lat, evento.lngLat.lng, null);
     });
     this.barra = new BarraTiempo(ui.barra, (i) => {
       this.siguiendoUltima = !this.barra.reproduciendo && i === indiceUltimaImagen(this.eje);
@@ -135,6 +148,7 @@ class App {
     if (Date.now() - this.ultimoPedidoGibs >= REFRESCO_GIBS_MS) pedidos.push(this.pedirGibs());
     await Promise.all(pedidos);
     this.reconstruir();
+    this.panel.refrescar();
   }
 
   private async cambiarCapa(capa: CapaSatelite): Promise<void> {
@@ -150,6 +164,7 @@ class App {
   private async cambiarPronostico(modelo: ModeloPronostico, capa: CapaPronostico): Promise<void> {
     this.modelo = modelo;
     this.capaPronostico = capa;
+    this.panel.fijarVariable(capa.variable);
     // Primero las horas del dominio nuevo: con un eje sin pronóstico se perdería la hora elegida.
     // Mientras llegan, el encabezado ya avisa que la capa elegida está cargando.
     this.cargandoDominio = true;
@@ -262,6 +277,7 @@ class App {
     this.indice = indice;
     const paso = this.eje.pasos[indice] ?? null;
     const plantilla = this.satelite.mostrar(paso?.tipo === 'observado' ? paso.hora : null);
+    this.panel.fijarHora(paso?.tipo === 'pronostico' ? paso.hora : null);
     this.horaTileVisible = plantilla === null ? null : horaDeUrlTile(plantilla);
 
     if (this.esperaPronostico !== null) clearTimeout(this.esperaPronostico);
@@ -303,6 +319,10 @@ class App {
     const raiz = document.documentElement.dataset;
     raiz['horaTile'] = this.horaTileVisible ?? '';
     raiz['capaOm'] = this.pronostico.urlVisible ?? '';
+    const url = this.pronostico.urlVisible;
+    this.panel.fijarCapaEnMapa(
+      visible === null || url === null ? null : { url, capa: visible.capa, archivo: visible.archivo },
+    );
 
     if (paso?.tipo === 'pronostico') {
       dibujarLeyendaPronostico(this.ui.leyenda, visible?.capa ?? this.capaPronostico);
@@ -341,6 +361,7 @@ export async function iniciarApp(mapa: MapLibreMap): Promise<void> {
     pronostico: elemento('pronostico'),
     leyenda: elemento('leyenda'),
     barra: elemento('barra-tiempo'),
+    panel: elemento('panel-punto'),
   };
   registrarProtocoloOm();
   if (!mapa.loaded()) await new Promise<void>((listo) => mapa.once('load', () => { listo(); }));

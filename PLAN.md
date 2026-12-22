@@ -41,7 +41,8 @@ Después de la versión 1, con los mismos datos: medir cuánto acierta cada mode
 - Modelos útiles para Argentina, según la Fase 0:
   - En el mapa: `ecmwf_ifs`. GFS en dos dominios: `ncep_gfs013` para precipitación, nubosidad, temperatura y viento, y `ncep_gfs025` para CAPE y ráfagas. ICON no carga con la configuración de fábrica de la librería 0.3.4 (sus datos están en S3 como `dwd_icon_global_native`).
   - La capa se pide como archivo de una corrida fija (`.../{dominio}/AAAA/MM/DD/HHMMZ/AAAA-MM-DDTHHMM.om`), para que el mapa y el encabezado muestren siempre la misma corrida.
-  - En la API por punto: `ecmwf_ifs`, `ncep_gfs_seamless` y `dwd_icon_seamless`.
+  - La capa se dibuja con `interpolation=nearest`: cada celda con su propio valor, sin mezclar celdas vecinas. El valor por defecto de la librería, `linear`, suaviza (ver `docs/spike.md`, punto 11).
+  - En la API por punto: `ecmwf_ifs`, GFS con el mismo dominio por variable que en el mapa (`ncep_gfs013` y `ncep_gfs025`) y `dwd_icon` (ICON global). Sin variantes «seamless», porque mezclan fuentes. Cada modelo se muestra hasta el `data_end_time` de su `meta.json`: después, la API sigue con una corrida anterior (ver `docs/spike.md`, punto 10).
 - Variables disponibles: `precipitation`, `cloud_cover`, `cape`, `temperature_2m`, viento en componentes o velocidad y dirección.
 - Soporta escalas de color propias, contornos y flechas de viento.
 - **No usar** `data-spatial.open-meteo.com`: solo acepta peticiones desde localhost o dominios de Open-Meteo. Usar el bucket S3.
@@ -232,7 +233,7 @@ Sin interfaz. Páginas HTML mínimas que prueban cada fuente desde el navegador.
 - Tabla y gráfico, con los modelos lado a lado
 - Panel fijo para Rosario
 - Caché en memoria por punto y por corrida, para no repetir llamadas
-- Los valores del panel y los de la capa deben coincidir para el mismo modelo y hora
+- Los valores del panel y los de la capa deben coincidir para el mismo modelo, hora y corrida. La capa se lee en el centro de la celda que usa la API (ver `docs/spike.md`, punto 11). Si la API y el mapa están en corridas distintas, el panel avisa
 
 **Criterio de aceptación:** una prueba automática compara el valor del panel con el de la API para un punto y hora dados.
 

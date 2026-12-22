@@ -2,6 +2,44 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 4: panel numérico · cerrada el 22/12/2026
+
+**Criterio de aceptación cumplido:** una prueba automática compara el valor del panel con el de la API para un punto y hora dados.
+
+- Prueba de Playwright `e2e/panel.spec.ts`, con dos casos:
+  - **Panel contra API.** En Rosario, con temperatura, seis horas adelante (paso de 1 h en los tres modelos). Para ECMWF IFS, GFS 0,13° e ICON global, la prueba pide la API por su cuenta y busca la hora por su marca unix, sin usar el código del panel. Compara el valor sin formato, el texto de la celda, la celda de la grilla, la corrida y el fin de la corrida contra `meta.json`. Lee la corrida antes y después de su pedido; si cambió, repite una vez.
+  - **Panel contra capa.** Un clic en el mapa elige otro punto. Con GFS y temperatura, tres pasos adelante, compara la capa, el panel y la API para la misma celda, hora y corrida, y vuelve a Rosario con el botón. Si la API y el mapa están en corridas distintas, lo anota y no compara.
+- Pasó en local. Las pruebas de las Fases 1 a 3 siguen pasando.
+- Revisado en Chrome, mirando el mapa: las cinco capas con ECMWF IFS y con GFS, pintadas por celda. Con GFS, la capa y el panel dieron el mismo número en las cinco. Con ECMWF, el mapa estaba en la corrida 12Z y la API en la 06Z; el panel lo avisó.
+
+Qué se hizo:
+
+- `src/sources/puntual.ts`: URLs de la API por punto y de `meta.json`, lectura de las respuestas y el redondeo de la API.
+- `src/point/`: la caché por punto y por corrida (`datos.ts`), el armado de la tabla (`serie.ts`), el gráfico con uPlot (`grafico.ts`) y el panel (`panel.ts`).
+- `src/map/punto.ts`: marca el punto elegido y el contorno de la celda de la que salen los números.
+- Modelos del panel: ECMWF IFS, GFS con el mismo dominio por variable que el mapa, e ICON global solo en el panel. Un pedido por dominio y por punto trae todas sus variables, con la celda más cercana y sin corregir por altura.
+- Cada columna muestra su corrida y llega hasta el `data_end_time` de su `meta.json`. Las horas que la API completa con una corrida anterior no se muestran.
+- La línea «En el mapa» compara la capa en pantalla con el panel: lee la capa en el centro de la celda de la API y redondea como la API.
+- Pestañas por variable; siguen a la capa elegida en el mapa. La hora de la línea de tiempo se resalta en la tabla y en el gráfico.
+- La leyenda pasó abajo a la derecha, para que el panel ocupe la columna izquierda hasta la barra de tiempo.
+- `uplot` 1.6.32 fijada, licencia MIT.
+
+Hallazgos, anotados en `docs/spike.md` (puntos 10 y 11):
+
+- La API sirve cada modelo hasta el fin de su última corrida y sigue con una anterior sin avisar. `meta.json` dice cuál es y hasta dónde llega.
+- La librería pintaba las capas interpoladas entre celdas, contra la regla de no suavizar. Se aprobó pasarlas a `interpolation=nearest`: cada celda se pinta con su propio valor.
+- En ECMWF, la librería y la API eligen celdas distintas en 1 de cada 5 puntos. Por eso la capa se lee en la celda de la API, y esa celda se marca en el mapa.
+
+Decisiones del plan aprobado:
+
+- Dominios fijos en la API en lugar de `ncep_gfs_seamless` y `dwd_icon_seamless`, que mezclan fuentes. PLAN.md corregido.
+- El panel y la capa coinciden para el mismo modelo, hora y corrida. PLAN.md corregido.
+- `meta.json` se lee como máximo cada 60 min y, además, después de cada serie nueva, para confirmar su corrida.
+
+Para después:
+
+- En una ventana de 720 px de alto, la tabla del panel queda casi toda abajo y hay que desplazar el panel.
+
 ## Fase 3: capas de pronóstico · cerrada el 22/12/2026
 
 **Criterio de aceptación cumplido:** al mover la línea de tiempo hacia adelante, la capa cambia y el encabezado muestra modelo, corrida y hora de validez correctos.

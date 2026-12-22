@@ -9,6 +9,7 @@ export const pronosticoNubosidad: CapaPronostico = {
   unidadesDatos: '%',
   unidades: '%',
   aUnidadMostrada: (valor) => valor,
+  decimales: 0,
   rotulos: [0, 20, 40, 60, 80],
   escala: escalaOpenMeteo('cloud_cover'),
   notaLeyenda: null,

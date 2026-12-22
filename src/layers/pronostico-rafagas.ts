@@ -14,6 +14,7 @@ export const pronosticoRafagas: CapaPronostico = {
   unidadesDatos: 'm/s',
   unidades: 'km/h',
   aUnidadMostrada: (valor) => Math.round(valor * KMH_POR_MS),
+  decimales: 0,
   rotulos: [0, 5, 10, 18, 25, 40],
   escala: escalaOpenMeteo('wind_gusts_10m'),
   notaLeyenda: 'Los colores siguen la escala en m/s; los rótulos están pasados a km/h y redondeados.',

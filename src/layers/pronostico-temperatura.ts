@@ -9,6 +9,7 @@ export const pronosticoTemperatura: CapaPronostico = {
   unidadesDatos: '°C',
   unidades: '°C',
   aUnidadMostrada: (valor) => valor,
+  decimales: 1,
   rotulos: [-20, -10, 0, 10, 20, 30, 40],
   escala: escalaOpenMeteo('temperature_2m'),
   notaLeyenda: null,

@@ -33,8 +33,13 @@ export interface CapaPronostico {
   readonly unidadesDatos: string;
   /** Unidad en la que se muestran los rótulos de la leyenda. */
   readonly unidades: string;
-  /** Pasa un valor de la escala a la unidad mostrada. Solo cambia rótulos, nunca datos ni colores. */
+  /**
+   * Pasa un valor a la unidad mostrada, para rótulos y números del panel.
+   * Nunca cambia los datos ni los colores de la capa.
+   */
   readonly aUnidadMostrada: (valor: number) => number;
+  /** Decimales con que se muestran los valores, ya en la unidad mostrada. */
+  readonly decimales: number;
   /** Cortes de la escala que llevan rótulo en la leyenda, en unidades de los datos. */
   readonly rotulos: readonly number[];
   /** Escala con la que se dibuja la capa. */

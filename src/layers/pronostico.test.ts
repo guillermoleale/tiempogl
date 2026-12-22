@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MODELOS } from '../config';
+import { MODELOS, MODELOS_PANEL } from '../config';
 import { urlArchivo } from '../sources/openmeteo';
 import { CAPAS_PRONOSTICO } from './index';
 import { leerUrlCapaOm, seMuestraPorHora, urlCapaOm } from './om';
@@ -11,9 +11,9 @@ const horas = ['2026-12-26T05:00Z', '2026-12-26T06:00Z', '2026-12-26T09:00Z', '2
 const archivo = urlArchivo('ecmwf_ifs', new Date('2026-12-22T12:00Z'), new Date('2026-12-26T09:00Z'));
 
 describe('URL om:// de una capa', () => {
-  it('lleva la variable y la duración del paso que termina en esa hora', () => {
+  it('lleva la variable, la duración del paso que termina en esa hora y celdas sin interpolar', () => {
     const url = urlCapaOm(archivo, 'precipitation', new Date('2026-12-26T09:00Z'), horas);
-    expect(url).toBe(`om://${archivo}?variable=precipitation&delta_time_hours=3`);
+    expect(url).toBe(`om://${archivo}?variable=precipitation&delta_time_hours=3&interpolation=nearest`);
     expect(leerUrlCapaOm(url)).toEqual({ urlArchivo: archivo, variable: 'precipitation', horasPaso: 3 });
   });
 
@@ -50,8 +50,12 @@ describe('capas de pronóstico', () => {
   });
 
   it('cada modelo tiene un dominio para cada capa', () => {
-    for (const modelo of MODELOS) {
+    for (const modelo of MODELOS_PANEL) {
       for (const capa of CAPAS_PRONOSTICO) expect(modelo.dominios[capa.variable].id).not.toBe('');
     }
+  });
+
+  it('el panel tiene los modelos del mapa, en el mismo orden, y ICON al final', () => {
+    expect(MODELOS_PANEL.map((m) => m.id)).toEqual([...MODELOS.map((m) => m.id), 'icon']);
   });
 });
