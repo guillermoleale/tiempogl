@@ -2,6 +2,65 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Precarga de las horas siguientes · 22/12/2026
+
+Cambio pedido aparte: no es una fase de PLAN.md. Resuelve el renglón «para después» de la Fase 3 sobre el tiempo de cada hora de ECMWF.
+
+**Qué hace:** al ver una hora de pronóstico, baja al caché las horas del eje que caen dentro de las 6 siguientes, solo hacia adelante: 6 archivos donde el paso es de 1 h, 2 donde es de 3 h y 1 donde es de 6 h. Mismo dominio, corrida y variable que la hora elegida. El encabezado y la capa siguen mostrando solo la hora elegida.
+
+Resultados:
+
+- Suite e2e local, en escritorio y celular: 48 pasaron y 2 se saltearon a propósito. Incluye las 3 pruebas nuevas de `e2e/precarga.spec.ts` en cada proyecto: las 6 horas siguientes se piden en orden y el encabezado no cambia; al pasar a la hora siguiente no se vuelve a pedir su archivo; con el satélite y después de cambiar a GFS no se pide nada de ECMWF.
+- Vitest: 134 pruebas en 18 archivos. Lint y compilación pasan.
+- Revisado en Chrome, en escritorio (1280×800) y emulando un celular (390×844), con precipitación y con temperatura de ECMWF. Después de 35 s de precarga, el encabezado seguía en la hora elegida. Pasar a la hora siguiente tardó de 0,4 a 0,5 s hasta el encabezado, más unos 200 ms hasta ver la capa entera, y no pidió ese archivo a S3.
+- Más allá de 5 días, con precipitación de ECMWF (probabilidad del ensamble, paso de 3 h): elegido el 28/12 06Z, se precargaron solo las 2 horas siguientes, 09Z y 12Z, ambas del ensamble. El encabezado siguió en 06Z. Pasar a 09Z tardó 525 ms y no pidió ese archivo.
+
+Medición con el recorrido del script de límites de la Fase 6, más 6 pasos de a una hora al final. Escritorio, `vite preview` local, una corrida antes y una después. Tiempo hasta ver cada hora, en ms:
+
+| Paso | Antes | Después |
+|---|---|---|
+| +1 | 7633 | 7566 |
+| +6 | 7106 | 7458 |
+| +24 | 6633 | 8080 |
+| +60 | 8062 | 7947 |
+| +100 | 3328 | 3884 |
+| Cambio a GFS | 2050 | 2927 |
+| Vuelta a ECMWF | 512 | 430 |
+| Base (+2) | 7849 | 5862 |
+| Paso 1 | 6613 | 3579 |
+| Paso 2 | 6612 | 4914 |
+| Paso 3 | 6714 | 5132 |
+| Paso 4 (hora ya vista) | 980 | 448 |
+| Paso 5 | 6867 | 2014 |
+| Paso 6 | 6630 | 6277 |
+
+Pedidos de archivos `.om` a S3:
+
+| Tramo | Antes | Después |
+|---|---|---|
+| Uso (saltos, modelos, puntos) | 110 pedidos, 6,4 MiB | 157 pedidos, 9,0 MiB, y 58 cortados |
+| 6 pasos de a una hora | 169 pedidos, 8,7 MiB | 131 pedidos, 7,9 MiB, y 11 cortados |
+
+El script de antes no contaba los pedidos cortados: en la columna «Antes» no están medidos.
+
+- El script espera 1,5 s después de cada paso. Precargar una hora tarda lo mismo que mostrarla, de 6 a 8 s con ECMWF, así que en el recorrido la precarga va solo un poco adelante. Con la precarga terminada, la hora siguiente tardó 535 ms y no pidió nada a S3.
+- Los saltos largos (+24, +60, +100) no se benefician: caen lejos de la hora anterior. En el tramo de uso, la precarga suma pedidos.
+- Los pedidos cortados son de la precarga: se cortan al elegir otra hora, otro modelo, otra capa o el satélite.
+
+Qué se hizo:
+
+- `src/layers/om.ts`: ajustes propios del protocolo `om://` con un caché en memoria de 32 MiB, y `precargarCapaOm`, que llama a `prefetchVariable` de la librería. La capa y la precarga usan el mismo caché. Detalle en `docs/spike.md`, punto 14.
+- `src/map/precarga.ts`: elige las horas, con una función pura, y las baja de a una, de la más cercana a la más lejana. Las horas del otro lado del corte de 5 días, donde la lluvia pasa a ser probabilidad, y las horas sin archivo en el ensamble no se precargan.
+- `src/app.ts`: la precarga arranca recién cuando la hora elegida se ve. Elegir otra hora, cambiar de modelo, de capa o de corrida, o pasar al satélite corta lo pendiente; lo ya bajado queda en el caché. Si la hora elegida es la que se está precargando, ese archivo sigue y la capa espera esos mismos pedidos.
+- Una precarga que falla no se avisa ni se reintenta: la capa pide el archivo cuando se elige esa hora, y ahí se avisa si falla.
+- `HORAS_PRECARGA = 6` en `src/config.ts`.
+- Pruebas: `src/map/precarga.test.ts` y `e2e/precarga.spec.ts`.
+
+Para después:
+
+- Al cambiar de hora, la capa anterior se quita de golpe y la nueva entra con la transición de opacidad de MapLibre, de 300 ms por defecto: se ve el mapa base un instante. Ese código no cambió, así que se supone que ya pasaba antes, pero no se midió. Con la precarga el cambio es más rápido y se nota más. Está en `src/map/pronostico.ts`.
+- Al elegir otra hora se corta el archivo que se estaba precargando, aunque esté dentro de las 6 horas de la hora nueva. Si la hora nueva ya estaba en el caché, ese archivo se vuelve a pedir casi entero (con temperatura, 56 pedidos). Está en `src/map/precarga.ts`.
+
 ## Fase 6: publicación · cerrada el 22/12/2026
 
 **Criterio de aceptación cumplido:** en `https://tiempo.guillermoleale.com`, con COOP y COEP, la suite e2e completa pasa en escritorio y en celular, y en celular ningún panel tapa a otro. El repositorio es público y el pie del sitio enlaza al código.
@@ -164,7 +223,6 @@ Decisiones del plan aprobado:
 Para después:
 
 - ICON en el mapa: los datos están en S3 como `dwd_icon_global_native`, pero la librería 0.3.4 no trae ese dominio.
-- Cada hora de ECMWF tarda de 8 a 10 s en aparecer la primera vez. No se precargan las horas vecinas.
 - Las distancias largas se leen mal: «en 85 h 8 min».
 
 ## Fase 2: línea de tiempo y satélite · cerrada el 22/12/2026

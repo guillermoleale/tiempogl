@@ -26,6 +26,14 @@ export { pronosticoProbabilidad };
 /** Capas del panel, en el orden de sus pestañas: las del mapa y la probabilidad de lluvia. */
 export const CAPAS_PANEL: readonly [CapaPanel, ...CapaPanel[]] = [...CAPAS_PRONOSTICO, pronosticoProbabilidad];
 
-export { celdaEnPunto, leerUrlCapaOm, registrarProtocoloOm, seMuestraPorHora, urlCapaOm, valorEnPunto } from './om';
+export {
+  celdaEnPunto,
+  leerUrlCapaOm,
+  precargarCapaOm,
+  registrarProtocoloOm,
+  seMuestraPorHora,
+  urlCapaOm,
+  valorEnPunto,
+} from './om';
 export type { CapaOm, ContornoCelda, EscalaOm, FranjaColor } from './om';
 export type { CapaPanel, CapaPronostico, CapaSatelite } from './tipos';

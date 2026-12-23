@@ -2,6 +2,7 @@ import type { MapLibreMap } from 'maplibre-gl';
 import {
   type DominioOpenMeteo,
   ESPERA_PRONOSTICO_MS,
+  HORAS_PRECARGA,
   MODELOS,
   type ModeloPronostico,
   OPACIDAD_PRONOSTICO,
@@ -21,11 +22,13 @@ import {
   type CapaPronostico,
   type CapaSatelite,
   leerUrlCapaOm,
+  precargarCapaOm,
   pronosticoProbabilidad,
   registrarProtocoloOm,
   urlCapaOm,
 } from './layers';
 import { esperarMapaBase } from './map/mapaBase';
+import { horasParaPrecargar, Precarga } from './map/precarga';
 import { PronosticoEnMapa } from './map/pronostico';
 import { PuntoEnMapa } from './map/punto';
 import { SateliteEnMapa } from './map/satelite';
@@ -117,6 +120,8 @@ class App {
   private estadoProgramado = false;
   private readonly satelite: SateliteEnMapa;
   private readonly pronostico: PronosticoEnMapa;
+  /** Horas que siguen a la elegida, bajadas de antemano al caché de la capa. */
+  private readonly precarga = new Precarga(precargarCapaOm);
   private readonly barra: BarraTiempo;
   private readonly marca: PuntoEnMapa;
   private readonly panel: PanelPunto;
@@ -131,6 +136,7 @@ class App {
     this.satelite = new SateliteEnMapa(mapa);
     this.pronostico = new PronosticoEnMapa(mapa, this.opacidad, () => {
       this.dibujar();
+      this.revisarPrecarga();
     });
     this.marca = new PuntoEnMapa(mapa);
     this.panel = new PanelPunto(
@@ -248,6 +254,7 @@ class App {
     // Mientras llegan, el encabezado ya avisa que la capa elegida está cargando.
     this.cargandoDominio = true;
     this.dibujar();
+    this.revisarPrecarga();
     await Promise.all(this.dominiosEnUso().map((d) => this.pedirDominio(d.id)));
     if (this.modelo !== modelo || this.capaPronostico !== capa) return;
     this.cargandoDominio = false;
@@ -403,6 +410,50 @@ class App {
       this.pronostico.mostrar(null);
     }
     this.dibujar();
+    this.revisarPrecarga();
+  }
+
+  /**
+   * Precarga los archivos de las horas que siguen a la elegida, con su mismo
+   * dominio, corrida y variable, recién cuando la elegida ya se ve. Mientras la
+   * elegida carga, o con el satélite, no se precarga nada. Solo llena el caché:
+   * el encabezado y la capa siguen mostrando la hora elegida.
+   */
+  private revisarPrecarga(): void {
+    const pedida = this.urlPronosticoPedida;
+    const capaOm = pedida === null ? null : leerUrlCapaOm(pedida);
+    const archivo = capaOm === null ? null : leerUrlArchivo(capaOm.urlArchivo);
+    if (pedida === null || capaOm === null || archivo === null) {
+      this.precarga.cancelar(null);
+      return;
+    }
+    if (this.cargandoDominio || this.pronostico.urlVisible !== pedida) {
+      // La hora elegida va primero: se corta lo pendiente, salvo el archivo de esa misma hora.
+      this.precarga.cancelar({ urlArchivo: capaOm.urlArchivo, variable: capaOm.variable });
+      return;
+    }
+    const meta = this.dominios.get(archivo.dominio)?.meta ?? null;
+    if (meta === null || meta.horaCorrida.getTime() !== archivo.horaCorrida.getTime()) {
+      this.precarga.cancelar(null);
+      return;
+    }
+    const horas = horasParaPrecargar(
+      this.eje.pasos.filter((p) => p.tipo === 'pronostico').map((p) => p.hora),
+      archivo.horaValidez,
+      meta.horasValidez,
+      (hora) => {
+        const efectiva = this.capaEfectiva({ tipo: 'pronostico', hora });
+        return efectiva.dominio.id === archivo.dominio && efectiva.capa.variable === capaOm.variable;
+      },
+      HORAS_PRECARGA,
+    );
+    this.precarga.iniciar(
+      pedida,
+      horas.map((hora) => ({
+        urlArchivo: urlArchivo(archivo.dominio, archivo.horaCorrida, hora),
+        variable: capaOm.variable,
+      })),
+    );
   }
 
   /** Capa de pronóstico en pantalla, leída de su URL. */

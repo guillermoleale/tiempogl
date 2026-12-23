@@ -226,6 +226,25 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
      - **NASA GIBS** ([documentación](https://nasa-gibs.github.io/gibs-api-docs/)): no nombra una licencia y pide un reconocimiento a quienes usan sus imágenes. La página de políticas de datos de Earthdata rechazó la lectura automática (403): sus términos no se leyeron.
      - **OpenFreeMap** ([sitio](https://openfreemap.org/), [términos](https://openfreemap.org/tos/)): pide la atribución «OpenFreeMap © OpenMapTiles Data from OpenStreetMap»; las partes de OpenMapTiles y OpenStreetMap son obligatorias por sus licencias. Sin límite de vistas ni de pedidos, sin garantía de servicio. MapLibre agrega la atribución sola.
      - **OpenStreetMap** ([copyright](https://www.openstreetmap.org/copyright)): datos bajo la Open Database License (ODbL); hay que decir que están bajo esa licencia.
+14. **Precarga de horas (cambio aparte de las fases): qué permite la librería 0.3.4.** Leído en sus `.d.ts` y en `dist/om-protocol.mjs`, y medido el 22/12 en Chrome.
+   - **Se puede precargar sin tocar la librería.** `getProtocolInstance(ajustes).omFileReader.prefetchVariable(urlArchivo, variable, null, señal)` baja al caché de bloques los mismos datos que después lee la capa: la grilla entera, porque la capa no recorta por vista. No necesita `delta_time_hours`. Todo queda en `src/layers/om.ts`.
+   - **La instancia del protocolo es una sola** y toma los ajustes del primer llamado. Por eso `registrarProtocoloOm` la crea con los ajustes propios antes de que la capa pida nada, y la capa y la precarga usan los mismos.
+   - **Caché por defecto: 8 MiB en memoria** (`LruBlockCache(65536, 128)`). Alcanza para unas 2 horas de la capa más pesada. Se pasa a 512 bloques de 64 KiB, 32 MiB: la hora elegida y 6 precargadas.
+   - **Peso de una hora en el mapa**, medido en la Fase 6:
+
+     | Capa | Dominio | MiB por hora | Pedidos |
+     |---|---|---|---|
+     | Precipitación ECMWF | `ecmwf_ifs` | 1,45 | 28 |
+     | Temperatura ECMWF | `ecmwf_ifs` | 3,75 | 61 |
+     | Nubosidad ECMWF | `ecmwf_ifs` | 4,00 | 65 |
+     | CAPE ECMWF | `ecmwf_ifs` | 2,63 | 43 |
+     | Precipitación GFS | `ncep_gfs013` | 0,75 | 13 |
+     | Temperatura GFS | `ncep_gfs013` | 2,22 | 37 |
+     | Ráfagas GFS | `ncep_gfs025` | 0,78 | 14 |
+
+   - **El caché comparte los bloques en camino.** Si la capa pide un bloque que la precarga está bajando, espera ese mismo pedido. Un pedido se corta solo cuando nadie más lo espera.
+   - **Cortar la precarga corta sus pedidos** (`net::ERR_ABORTED`). Un archivo pide todos sus bloques a la vez, así que uno cortado a mitad de camino se vuelve a pedir casi entero.
+   - **Medido:** con la hora siguiente ya precargada, pasar a ella tardó de 0,4 a 0,5 s y no pidió nada a S3. Sin precarga tarda de 6 a 8 s con ECMWF. Precargar una hora tarda lo mismo que mostrarla: en 30 s se precargaron unas 4 horas de precipitación, y en 35 s, 2 de temperatura, con la tercera en camino.
 
 ## URLs confirmadas
 

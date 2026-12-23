@@ -2,22 +2,59 @@
 // Si la librería cambia, el arreglo queda acá.
 
 import {
+  defaultOmProtocolSettings,
   deltaTimeHoursAt,
   getCellFromLatLong,
   getColorScale,
+  getProtocolInstance,
   getValueFromLatLong,
+  LruBlockCache,
+  type OmProtocolSettings,
   omProtocol,
   variableUsesDeltaTime,
 } from '@openmeteo/weather-map-layer';
 import { addProtocol } from 'maplibre-gl';
+
+/** Tamaño de cada bloque del caché, el mismo que usa la librería por defecto. */
+const BLOQUE_BYTES = 64 * 1024;
+
+/**
+ * Bloques del caché en memoria: 512 de 64 KiB, 32 MiB. Alcanzan para la hora
+ * elegida y las 6 precargadas de la capa más pesada, unos 4 MiB por hora (ver
+ * docs/spike.md). La librería, por defecto, guarda 8 MiB.
+ */
+const BLOQUES_CACHE = 512;
+
+/**
+ * Ajustes del protocolo om://. La librería arma una sola instancia, con los
+ * primeros ajustes que recibe: la capa y la precarga usan estos mismos, así
+ * leen del mismo caché.
+ */
+const AJUSTES: OmProtocolSettings = {
+  ...defaultOmProtocolSettings,
+  fileReaderConfig: {
+    ...defaultOmProtocolSettings.fileReaderConfig,
+    cache: new LruBlockCache(BLOQUE_BYTES, BLOQUES_CACHE),
+  },
+};
 
 let registrado = false;
 
 /** Registra el protocolo om:// en MapLibre. Se puede llamar más de una vez. */
 export function registrarProtocoloOm(): void {
   if (registrado) return;
-  addProtocol('om', (parametros, cancelar) => omProtocol(parametros, cancelar));
+  // Crea la instancia compartida con estos ajustes antes del primer pedido de la capa.
+  getProtocolInstance(AJUSTES);
+  addProtocol('om', (parametros, cancelar) => omProtocol(parametros, cancelar, AJUSTES));
   registrado = true;
+}
+
+/**
+ * Baja al caché los datos de una variable de un archivo .om, los mismos que
+ * después lee la capa, sin mostrar nada. Se corta con `senal`.
+ */
+export async function precargarCapaOm(urlArchivo: string, variable: string, senal: AbortSignal): Promise<void> {
+  await getProtocolInstance(AJUSTES).omFileReader.prefetchVariable(urlArchivo, variable, null, senal);
 }
 
 /** Franja de la escala: desde este valor (incluido) hasta el inicio de la siguiente. */

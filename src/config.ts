@@ -185,5 +185,11 @@ export const OPACIDAD_PRONOSTICO = 0.75;
 /** Espera desde el último movimiento de la línea de tiempo hasta pedir la capa de pronóstico. */
 export const ESPERA_PRONOSTICO_MS = 300;
 
+/**
+ * Horas de pronóstico que se precargan después de la elegida, solo hacia
+ * adelante: 6 archivos donde el paso es de 1 h, 2 donde es de 3 h y 1 donde es de 6 h.
+ */
+export const HORAS_PRECARGA = 6;
+
 /** Aviso de licencias de las librerías incluidas, que arma la compilación (scripts/licencias.ts). */
 export const ARCHIVO_LICENCIAS = 'licencias-terceros.txt';
