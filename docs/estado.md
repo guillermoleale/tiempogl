@@ -45,7 +45,7 @@ Plan aprobado el 23/12: rayos primero, después el WRF del SMN, cada uno con su 
 
 Para después:
 
-- La temperatura del WRF baja 8,4 MB con la precarga de 6 horas, mucho para un celular con datos. Opciones: décimas en vez de centésimas (unos 650 KB por hora), recortar la grilla a la región o precargar menos horas para este modelo. Está en `trabajos/wrf.py` de `tiempogl-trabajos` y en `src/config.ts`.
+- El peso de la temperatura del WRF (8,4 MB con la precarga de 6 horas) pasa al cambio aparte «Animación del pronóstico con datos por zona» de PLAN.md, sección 5.
 - `/favicon.ico` responde 404: el sitio no tiene ícono.
 
 ## Precarga de las horas siguientes · 22/12/2026

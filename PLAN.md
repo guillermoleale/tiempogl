@@ -338,6 +338,39 @@ Empieza con la versión 1 publicada (Fase 6). No depende de la Fase 7. Antes no 
 
 CAPE no se verifica, porque no hay medición. Entra como dato de entrada para predecir tormentas.
 
+### Cambio aparte: animación del pronóstico con datos por zona
+
+No es una fase: va aparte, como la precarga de las horas siguientes del 22/12/2026. No depende de la Fase 8 ni se mezcla con su etapa A. Empieza con un plan aprobado y termina con su commit y con `docs/estado.md` actualizado.
+
+**Objetivo:** que el botón de reproducir anime también el pronóstico, no solo lo observado, sin bajar decenas de MB.
+
+**Punto de partida**
+
+- Hoy el botón dice «Reproducir lo observado» y anima solo ese tramo. La precarga baja solo las 6 horas siguientes a la hora elegida.
+- El pronóstico no viaja como imagen: el navegador arma los tiles desde los datos. ECMWF y GFS llegan en archivos `.om`. El WRF llega como la grilla del SMN y se pinta con el protocolo `wrf://`.
+- El peso está en el área que baja cada hora. El archivo del WRF trae toda la grilla del SMN (999 × 1249 celdas), aunque se mire solo Rosario. Medido: la temperatura pesa 1,2 MB por hora. Por cuenta, animar 72 h serían unos 86 MB.
+- Ya medido para los `.om` (`docs/spike.md`, punto 14): la librería pide cada archivo en bloques de 64 KiB, pero la capa no recorta por vista y baja la grilla entera. Una hora pesa de 0,75 MiB (precipitación de GFS) a 4,00 MiB (nubosidad de ECMWF). Por cuenta, 72 h de temperatura de ECMWF serían unos 270 MiB.
+
+**Qué incluye**
+
+1. **WRF por bloques.** El trabajo programado de `tiempogl-trabajos` publica cada hora partida en bloques de celdas, por ejemplo de 64 × 64. El navegador baja solo los bloques que tocan la pantalla. Los valores son los mismos del SMN, solo recortados: el trabajo sigue sin corregir ni promediar. La dirección de los bloques vive en `src/sources/trabajos.ts`, como la de hoy.
+   - Estimado, sin medir, para una vista regional: unos 35 KB por hora en temperatura y unos 2,5 MB para 72 h. Hay que medirlo.
+   - Escrituras en R2: con bloques de 64 × 64, la grilla queda en 16 × 20 = 320 bloques. Como archivos sueltos serían 46.080 por corrida (320 bloques, 2 variables, 72 horas) y unos 5,5 millones por mes con 4 corridas por día. El plan gratis de R2 da 1 millón de escrituras por mes (`docs/spike.md`, punto 15). A resolver en el plan del cambio: bloques más grandes, o un archivo por hora con los bloques comprimidos por separado y un índice, leído por rangos.
+2. **Zoom alejado.** A definir: qué pasa cuando la vista abarca casi todo el país. Si se baja una celda de cada tantas, se toma tal cual, sin promediar: promediar sería suavizar, y CLAUDE.md lo prohíbe. Hoy cada píxel del tile ya toma una sola celda, la que contiene su centro. Definir también qué muestran en ese caso el valor del panel y el contorno de la celda: hoy leen la celda del mapa.
+3. **ECMWF y GFS (`.om`).** Falta confirmarlo en una vista regional: cuánto baja la librería por hora y si lee solo los rangos de la zona que se ve. Decidir según lo medido si hace falta algo más.
+4. **Animación del pronóstico.** Cada cuadro muestra modelo, corrida y validez, como hoy. Decidir cuántas horas anima y si precarga antes de arrancar.
+   - Las horas salen del eje, que se lee de los metadatos de cada fuente.
+   - Si la animación cruza «ahora», el corte entre observado y pronosticado se sigue viendo.
+   - El caché de los `.om` es de 32 MiB (`docs/spike.md`, punto 14): también acota cuántas horas pueden quedar bajadas.
+
+**Descartado:** pedir a la API por punto una grilla de puntos (el plan B de la sección 6). Cada coordenada cuenta para el límite diario, la API mezcla corridas sin avisar (`docs/spike.md`, punto 10) y tiene menos resolución.
+
+**Criterio de aceptación:**
+
+1. Una prueba compara los bloques publicados contra la grilla original, celda por celda, en cada nivel que se publique. Va en `tiempogl-trabajos`, como `tests/test_wrf_publicado.py`.
+2. Animar 72 h de temperatura del WRF en una vista regional baja menos de un tope medido y anotado.
+3. La suite e2e pasa en escritorio y en celular.
+
 ## 6. Riesgos
 
 | Riesgo | Impacto | Mitigación |
@@ -354,6 +387,7 @@ CAPE no se verifica, porque no hay medición. Entra como dato de entrada para pr
 | Fase 8: los modelos de las fuentes cambian de versión | Los pesos ajustados dejan de valer | Reajuste semanal, validación hacia adelante y retiro automático si no pasa la compuerta |
 | Fase 8: licencias y condiciones de SMN, OGIMET e INA sin confirmar | No poder publicar lo calculado con esos datos | Confirmarlas antes de la etapa B |
 | Fase 8: Open-Meteo retira o recorta sus archivos de pronósticos pasados | Se pierde la base del estudio | Guardar el crudo propio desde el primer día de la Fase 8 |
+| Animación del pronóstico: bloques del WRF publicados como archivos sueltos | Unos 5,5 millones de escrituras por mes en R2, más que el millón del plan gratis | Bloques más grandes, o un archivo por hora con índice, leído por rangos. Se decide en el plan del cambio |
 
 **Plan B para las capas de pronóstico:** pedir a la API por punto una grilla regular sobre la región (la API acepta varias coordenadas por llamada) y dibujarla en el navegador como capa interpolada. Menos resolución, sin dependencia GPL.
 
