@@ -184,3 +184,6 @@ export const OPACIDAD_PRONOSTICO = 0.75;
 
 /** Espera desde el último movimiento de la línea de tiempo hasta pedir la capa de pronóstico. */
 export const ESPERA_PRONOSTICO_MS = 300;
+
+/** Aviso de licencias de las librerías incluidas, que arma la compilación (scripts/licencias.ts). */
+export const ARCHIVO_LICENCIAS = 'licencias-terceros.txt';

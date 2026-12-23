@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 // Sin E2E_URL, compila y prueba contra `vite preview`.
 // Con E2E_URL (por ejemplo la URL de Cloudflare Pages), prueba el sitio publicado.
@@ -16,6 +16,14 @@ export default defineConfig({
     // Usa el Chrome instalado en la máquina: no descarga navegadores.
     channel: 'chrome',
   },
+  // Cada prueba corre en escritorio y en un celular emulado con el mismo Chrome.
+  projects: [
+    { name: 'escritorio' },
+    {
+      name: 'celular',
+      use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, channel: 'chrome' },
+    },
+  ],
   ...(urlExterna
     ? {}
     : {

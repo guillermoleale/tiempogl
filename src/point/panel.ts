@@ -149,7 +149,10 @@ export class PanelPunto {
     private readonly alCambiarMarca: (punto: PuntoElegido, celda: ContornoCelda | null) => void,
     /** Avisa que cambió el estado de la API: ver `problemas`. */
     private readonly alCambiarEstado: () => void = () => undefined,
+    /** Empieza plegado: en el celular, para que el mapa quede a la vista. */
+    plegado = false,
   ) {
+    this.plegado = plegado;
     this.cuerpo.append(this.pestanas, this.lineaMapa, this.nodoGrafico, this.contTabla, this.fuentes, this.notas);
     raiz.replaceChildren(this.cabecera, this.cuerpo);
     this.alCambiarMarca(this.punto, null);

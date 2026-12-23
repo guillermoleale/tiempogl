@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { abrirPanel } from './ayuda';
 
 // Fase 5: atribución visible de cada fuente y página «Acerca de los datos».
 
@@ -12,6 +13,7 @@ test('la atribución está a la vista y lleva a «Acerca de los datos»', async 
   await expect(atribucion).toContainText('NASA GIBS');
   await expect(atribucion).toContainText('OpenStreetMap');
   // Open-Meteo, con su enlace, junto a los números del panel.
+  await abrirPanel(page);
   await expect(page.locator('#panel-punto .atribucion a[href="https://open-meteo.com/"]')).toBeVisible();
 
   // Con una capa de pronóstico en pantalla, la atribución suma a Open-Meteo.

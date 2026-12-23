@@ -3,7 +3,7 @@
 // (ver docs/spike.md, punto 13).
 
 import './acerca.css';
-import { ESPERA_MAXIMA_MS, FACTOR_CORRIDA_VIEJA, HORIZONTE_CORTO_H, HORIZONTE_MEDIO_H, IMAGEN_VIEJA_MS } from './config';
+import { ARCHIVO_LICENCIAS, ESPERA_MAXIMA_MS, FACTOR_CORRIDA_VIEJA, HORIZONTE_CORTO_H, HORIZONTE_MEDIO_H, IMAGEN_VIEJA_MS } from './config';
 import { ENLACES } from './sources/atribuciones';
 import { el } from './ui/dom';
 
@@ -101,7 +101,13 @@ raiz.replaceChildren(
       enlace('Open Database License (ODbL)', ENLACES.osmCopyright),
       '.',
     ],
-    'Código del sitio: GPL versión 2 o posterior. La librería de capas de Open-Meteo es GPL-2.0.',
+    [
+      'Código del sitio: GPL versión 2 o posterior. La librería de capas de Open-Meteo es GPL-2.0. ',
+      'Las demás librerías incluidas (MapLibre, uPlot y las que usan) tienen licencias MIT, BSD, ISC y similares, compatibles con la GPL. ',
+      'Sus textos y avisos de copyright están en ',
+      enlace(ARCHIVO_LICENCIAS, `${import.meta.env.BASE_URL}${ARCHIVO_LICENCIAS}`),
+      '.',
+    ],
   ),
 
   el('h2', { texto: 'Límites' }),

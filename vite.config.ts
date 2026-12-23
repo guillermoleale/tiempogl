@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { licenciasTerceros } from './scripts/licencias.ts';
 
 // Las mismas cabeceras que public/_headers, para que el servidor local se comporte
 // como Cloudflare Pages. Una prueba verifica que coincidan.
@@ -9,6 +10,7 @@ export const cabecerasAislamiento = {
 };
 
 export default defineConfig({
+  plugins: [licenciasTerceros()],
   // Dos páginas: el mapa y «Acerca de los datos».
   build: {
     rolldownOptions: {
@@ -21,7 +23,7 @@ export default defineConfig({
   server: { headers: cabecerasAislamiento },
   preview: { headers: cabecerasAislamiento },
   test: {
-    include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'test/**/*.test.ts', 'scripts/**/*.test.ts'],
     environment: 'node',
   },
 });

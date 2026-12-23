@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { urlCorridaApi, urlSeriePunto } from '../src/sources/puntual';
+import { abrirCapas, abrirPanel, clicEnElMapa } from './ayuda';
 
 // Criterio de aceptación de la Fase 4: una prueba automática compara el valor
 // del panel con el de la API para un punto y hora dados.
@@ -83,6 +84,7 @@ test.describe('panel por punto', () => {
     const variable = 'temperature_2m';
     for (let intento = 0; intento < 2; intento++) {
       await abrir(page);
+      await abrirPanel(page);
       await elegirVariable(page, 'Temperatura', variable);
       const panel = page.locator('#panel-punto');
       await expect(panel).toHaveAttribute('data-punto', 'Rosario');
@@ -121,13 +123,15 @@ test.describe('panel por punto', () => {
 
   test('en un punto elegido con un clic, el panel y la capa coinciden', async ({ page }) => {
     await abrir(page);
+    await abrirCapas(page);
     await page.getByRole('radio', { name: 'GFS' }).check();
     await page.getByRole('radio', { name: 'Temperatura' }).check();
     const panel = page.locator('#panel-punto');
     await expect(panel).toHaveAttribute('data-variable', 'temperature_2m');
 
     // Clic en el mapa, lejos de los paneles: el panel deja Rosario.
-    await page.mouse.click(820, 450);
+    await clicEnElMapa(page, { x: 820, y: 450 });
+    await abrirPanel(page);
     await expect(panel).toHaveAttribute('data-punto', '');
     await expect(panel).toHaveAttribute('data-listo', 'si', { timeout: 30_000 });
     const { lat, lon } = await puntoDelPanel(page);

@@ -44,7 +44,15 @@ export class GraficoPunto {
   /** Hora marcada, en segundos UTC. */
   private marca: number | null = null;
 
-  constructor(private readonly contenedor: HTMLElement) {}
+  constructor(private readonly contenedor: HTMLElement) {
+    // El panel cambia de ancho en el celular al girarlo: el gráfico lo sigue.
+    new ResizeObserver(() => {
+      const ancho = this.contenedor.clientWidth;
+      if (this.grafico !== null && ancho > 0 && ancho !== this.grafico.width) {
+        this.grafico.setSize({ width: ancho, height: ALTO });
+      }
+    }).observe(this.contenedor);
+  }
 
   dibujar(datos: DatosGrafico): void {
     this.grafico?.destroy();

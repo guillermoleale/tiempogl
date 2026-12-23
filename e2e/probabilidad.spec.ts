@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { type MetadatosCorrida, pedirMetadatosCorrida } from '../src/sources/openmeteo';
+import { abrirCapas, abrirPanel } from './ayuda';
 
 // Fase 5: más allá de 5 días, la precipitación se muestra como probabilidad.
 //
@@ -51,6 +52,7 @@ test.describe('probabilidad de lluvia más allá de 5 días', () => {
       });
       await page.goto('./');
       await expect(page.locator('html[data-eje-listo]')).toBeAttached({ timeout: 30_000 });
+      await abrirCapas(page);
       if (caso.modelo !== 'ECMWF IFS') await page.getByRole('radio', { name: caso.modelo }).check();
       await expect(page.getByRole('radio', { name: 'Precipitación' })).toBeChecked();
 
@@ -123,6 +125,7 @@ test.describe('probabilidad de lluvia más allá de 5 días', () => {
     await page.goto('./');
     await expect(page.locator('html[data-eje-listo]')).toBeAttached({ timeout: 30_000 });
     const panel = page.locator('#panel-punto');
+    await abrirPanel(page);
     await panel.getByRole('tab', { name: 'Probabilidad de lluvia' }).click();
     await expect(panel).toHaveAttribute('data-variable', 'precipitation_probability');
     await expect(panel).toHaveAttribute('data-listo', 'si', { timeout: 30_000 });

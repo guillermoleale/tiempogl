@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { abrirCapas, cerrarCapas } from './ayuda';
 
 // Criterio de aceptación de la Fase 2: se puede reproducir la animación de las
 // últimas 2 horas y la hora mostrada coincide con la del tile.
@@ -52,8 +53,10 @@ for (const capa of CAPAS) {
     await page.goto('./');
     await expect(page.locator('html[data-eje-listo]')).toBeAttached({ timeout: 30_000 });
 
+    await abrirCapas(page);
     const opcion = page.getByRole('radio', { name: capa.opcion });
     if (!(await opcion.isChecked())) await opcion.check();
+    await cerrarCapas(page);
     // Al cambiar de capa el eje se vacía y se vuelve a llenar con las horas de la capa nueva.
     await expect(page.locator('#encabezado .titulo')).toHaveText(capa.titulo, { timeout: 30_000 });
 

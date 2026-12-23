@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { type MetadatosCorrida, pedirMetadatosCorrida } from '../src/sources/openmeteo';
+import { abrirCapas, cerrarCapas, zonaDelMapa } from './ayuda';
 
 // Criterio de aceptación de la Fase 3: al mover la línea de tiempo hacia adelante,
 // la capa cambia y el encabezado muestra modelo, corrida y hora de validez correctos.
@@ -116,7 +117,7 @@ async function verificarHora(c: Contexto, validez: Date, mover: () => Promise<vo
 }
 
 async function centroDelMapa(page: Page): Promise<Buffer> {
-  return page.screenshot({ clip: CENTRO });
+  return page.screenshot({ clip: await zonaDelMapa(page, CENTRO) });
 }
 
 test.describe('capas de pronóstico', () => {
@@ -124,7 +125,9 @@ test.describe('capas de pronóstico', () => {
 
   test('ECMWF IFS: al avanzar cambia la capa y el encabezado coincide con el archivo pedido', async ({ page }) => {
     const pedidos = await abrir(page);
+    await abrirCapas(page);
     await page.getByRole('radio', { name: 'Temperatura' }).check();
+    await cerrarCapas(page);
     const meta = await pedirMetadatosCorrida('ecmwf_ifs');
     const indices = await indicesPronostico(page, meta);
     const horas = [...indices.keys()];
@@ -175,8 +178,10 @@ test.describe('capas de pronóstico', () => {
 
   test('GFS: las ráfagas salen de GFS 0,25° y su corrida', async ({ page }) => {
     const pedidos = await abrir(page);
+    await abrirCapas(page);
     await page.getByRole('radio', { name: 'GFS' }).check();
     await page.getByRole('radio', { name: 'Ráfagas' }).check();
+    await cerrarCapas(page);
     const meta = await pedirMetadatosCorrida('ncep_gfs025');
     const indices = await indicesPronostico(page, meta);
     const [h0, h1] = [...indices.keys()];

@@ -3,6 +3,7 @@ import { HOST_MAPA_BASE } from '../src/sources/basemap';
 import { HOST_GIBS } from '../src/sources/gibs';
 import { HOST_S3 } from '../src/sources/openmeteo';
 import { HOST_API } from '../src/sources/puntual';
+import { abrirPanel, escaparRegex } from './ayuda';
 
 // Criterio de aceptación de la Fase 5: con una fuente bloqueada a propósito, el
 // sitio sigue funcionando y avisa qué falta.
@@ -34,11 +35,6 @@ const CASOS: readonly Caso[] = [
 
 const MODOS: readonly Modo[] = ['rechazada', 'sin respuesta'];
 
-/** Un texto fijo, listo para usar dentro de una expresión regular. */
-function escaparRegex(texto: string): string {
-  return texto.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-}
-
 /** Un tile de GIBS con la hora en la ruta, como los pide la capa de satélite. */
 const TILE_GIBS = /\/default\/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\/.+\.png$/;
 
@@ -68,6 +64,7 @@ async function verSatelite(page: Page, tile: Promise<unknown>): Promise<void> {
 }
 
 async function verPanel(page: Page): Promise<void> {
+  await abrirPanel(page);
   const panel = page.locator('#panel-punto');
   await expect(panel).toHaveAttribute('data-listo', 'si', { timeout: 30_000 });
   const conValor = panel.locator('td[data-dominio="ecmwf_ifs"][data-valor]:not([data-valor=""])');

@@ -44,6 +44,7 @@ import { BarraTiempo } from './timeline/control';
 import { armarEje, buscarPasoCercano, type Eje, indiceUltimaImagen, type Paso, type PasoPronostico } from './timeline/eje';
 import { formatearDiaHora, formatearDistancia, formatearFechaUtc, formatearHora } from './timeline/formato';
 import { marcasHorizonte, tramoHorizonte } from './timeline/horizonte';
+import { esCelular, prepararCelular } from './ui/celular';
 import { dibujarEncabezado, type PronosticoVisible } from './ui/encabezado';
 import { dibujarEstadoFuentes } from './ui/estado';
 import { dibujarLeyenda, dibujarLeyendaPronostico } from './ui/leyenda';
@@ -142,6 +143,7 @@ class App {
       () => {
         this.programarEstado();
       },
+      esCelular(),
     );
     mapa.on('click', (evento) => {
       this.panel.fijarPunto(evento.lngLat.lat, evento.lngLat.lng, null);
@@ -538,6 +540,7 @@ export async function iniciarApp(mapa: MapLibreMap): Promise<void> {
     panel: elemento('panel-punto'),
   };
   registrarProtocoloOm();
+  prepararCelular(mapa);
   // Si el mapa base no carga, se sigue con un fondo liso: el resto no depende de él.
   const base = await esperarMapaBase(mapa);
   document.documentElement.dataset['mapaBase'] = base.problema === null ? 'si' : 'no';
