@@ -128,7 +128,9 @@ Navegador
  ├─ MapLibre GL JS
  │   ├─ mapa base vectorial
  │   ├─ capa satélite      ← tiles WMTS de NASA GIBS
- │   └─ capas pronóstico   ← protocolo om:// sobre archivos .om en S3
+ │   ├─ rayos              ← JSON del GLM en R2 (Fase 7)
+ │   ├─ capas pronóstico   ← protocolo om:// sobre archivos .om en S3
+ │   └─ capa WRF del SMN   ← protocolo wrf:// sobre la grilla copiada en R2 (Fase 7)
  ├─ línea de tiempo        ← valid_times de latest.json + pasos de 10 min de GIBS
  └─ panel numérico         ← Open-Meteo Forecast API por punto
 Hosting estático con cabeceras COOP y COEP
@@ -274,6 +276,15 @@ Solo si la versión 1 queda corta. Un proceso periódico que genera capas extra:
 - Tasa de lluvia estimada por satélite
 - Pronóstico WRF de alta resolución del SMN, publicado como dato abierto en AWS
 
+Hecha el 23/12/2026, sin la tasa de lluvia: `ABI-L2-RRQPEF` de GOES-19 no publica desde el 02/11/2026 (ver `docs/spike.md`, punto 15).
+
+- El sitio sigue estático. Un trabajo programado en el repositorio público `tiempogl-trabajos` (Python, GPL) corre en GitHub Actions y publica archivos en el bucket R2 `tiempogl`, servido con CORS en `datos-tiempo.guillermoleale.com`. La dirección vive en `src/sources/trabajos.ts`. La clave de R2 va en los secretos de GitHub de ese repositorio.
+- Rayos: cada 10 min, una ventana de 10 min de rayos del GLM por paso observado, tal como los da NOAA.
+- WRF: lluvia horaria y temperatura a 2 m de cada corrida, en la grilla original del SMN. El navegador arma los tiles, celda por celda, con la escala de Open-Meteo. Las demás variables no están en el WRF y el panel por punto no lo incluye.
+- R2 borra lo viejo: los rayos al día y el WRF a los 3 días.
+
+**Criterio de aceptación:** los rayos se ven en el lado observado con su fuente y su ventana, avisan si están viejos, y una prueba recuenta una ventana publicada desde los archivos del GLM. El WRF se elige en el selector del mapa y muestra lluvia y temperatura hora por hora, con corrida y validez; una prueba compara celdas publicadas contra el NetCDF original del SMN. La suite e2e completa pasa en escritorio y en celular.
+
 ### Fase 8 (después de publicar): verificación y modelo propio
 
 Empieza con la versión 1 publicada (Fase 6). No depende de la Fase 7. Antes no se adelanta trabajo.
@@ -336,7 +347,8 @@ CAPE no se verifica, porque no hay medición. Entra como dato de entrada para pr
 | COEP bloquea recursos externos sin cabeceras adecuadas | Satélite o mapa base no cargan | Se prueba en la Fase 0 |
 | GIBS llega con demora | La imagen "actual" puede tener decenas de minutos | Mostrar siempre la hora real de la imagen. Fase 7 si hace falta más |
 | Open-Meteo gratis es solo no comercial | Limita monetizar a futuro | Sitio sin publicidad. Plan pago o instancia propia si cambia el uso |
-| Sin radar ni rayos en la versión 1 | Menos detalle en tormentas en curso | Fase 7 |
+| Sin radar ni rayos en la versión 1 | Menos detalle en tormentas en curso | Fase 7: rayos del GLM sumados el 23/12/2026 |
+| GitHub desactiva los trabajos programados de un repositorio sin actividad durante 60 días | Rayos y WRF dejan de actualizarse | El sitio avisa cuando están viejos. Se reactivan desde la pestaña Actions de `tiempogl-trabajos` |
 | Fase 8: la lluvia observada es floja, un pluviómetro por estación cada 6 h | El modelo propio de lluvia aprende de pocos datos y puede no mejorar nada | Tratarla como probabilidad. Sumar estaciones del INA si se confirma el acceso. La compuerta de la etapa A decide |
 | Fase 8: pocos casos de tormenta, de 60 a 75 días por año en Rosario | Probabilidades poco confiables | Sumar rayos del GLM y varias estaciones. La compuerta decide |
 | Fase 8: los modelos de las fuentes cambian de versión | Los pesos ajustados dejan de valer | Reajuste semanal, validación hacia adelante y retiro automático si no pasa la compuerta |

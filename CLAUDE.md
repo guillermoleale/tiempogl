@@ -11,8 +11,8 @@ Sitio web estático de pronóstico del tiempo y seguimiento de tormentas. El pla
 - Toda capa y todo número mostrado lleva fuente, modelo, hora de corrida y hora de validez.
 - Observado y pronosticado se distinguen siempre en la interfaz.
 - Desde la Fase 8, un cálculo propio se rotula como tal, se muestra al lado de las fuentes y nunca en su lugar, y lleva método, datos de entrada y período.
-- Sin backend, sin base de datos, sin cookies, sin analítica de terceros, sin publicidad.
-- Sin API keys en el código. Las fuentes de la versión 1 no las requieren.
+- El sitio no tiene backend, base de datos, cookies, analítica de terceros ni publicidad. Desde la Fase 7, un trabajo programado aparte, en el repositorio público `tiempogl-trabajos`, publica archivos estáticos que el sitio lee. Ese trabajo no genera ni corrige pronósticos: copia o recorta datos de las fuentes.
+- Sin API keys en el código. Las fuentes de la versión 1 no las requieren. La clave de R2 del trabajo programado va en los secretos de GitHub de `tiempogl-trabajos`, nunca en el código.
 
 ## Stack
 
@@ -46,6 +46,7 @@ Sitio web estático de pronóstico del tiempo y seguimiento de tormentas. El pla
 - Capas de pronóstico: `https://openmeteo.s3.amazonaws.com/data_spatial/{modelo}/latest.json`
 - No usar `data-spatial.open-meteo.com`, rechaza dominios ajenos.
 - Satélite: NASA GIBS, capas `GOES-East_ABI_*`, proyección EPSG:3857
+- Archivos del trabajo programado (rayos del GLM y WRF del SMN): `https://datos-tiempo.guillermoleale.com`, bucket R2 `tiempogl`. En el sitio, esa dirección vive solo en `src/sources/trabajos.ts`.
 
 Cuidar los límites: caché por punto y por corrida, sin sondeos más frecuentes que el paso de actualización de cada fuente.
 

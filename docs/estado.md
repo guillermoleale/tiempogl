@@ -2,7 +2,9 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
-## Fase 7: capas extra · en curso desde el 23/12/2026
+## Fase 7: capas extra · cerrada el 23/12/2026
+
+**Criterio de aceptación cumplido:** los rayos se ven en el lado observado con su fuente y su ventana, avisan si están viejos, y `tests/test_recuento.py` recuenta una ventana publicada desde los archivos del GLM. El WRF se elige en el selector del mapa y muestra lluvia y temperatura hora por hora, con corrida y validez; `tests/test_wrf_publicado.py` compara las celdas publicadas contra el NetCDF original del SMN. La suite e2e completa pasa en escritorio y en celular (ver tramo 2: la única falla fue un 404 de GIBS, y al repetirla pasó).
 
 Plan aprobado el 23/12: rayos primero, después el WRF del SMN, cada uno con su commit. La tasa de lluvia por satélite queda afuera: `ABI-L2-RRQPEF` de GOES-19 no publica desde el 02/11/2026 (ver `docs/spike.md`, punto 15).
 
@@ -21,13 +23,30 @@ Plan aprobado el 23/12: rayos primero, después el WRF del SMN, cada uno con su 
 
 ### Tramo 2: WRF del SMN
 
-- **Trabajo** (`trabajos/wrf.py`): corre cada 30 min, desde 2 h 15 min hasta 4 h 45 min después de la hora de cada corrida del SMN (00, 06, 12 y 18 UTC). Busca la corrida más reciente con sus 73 salidas horarias en el bucket público `smn-ar-wrf` de AWS y publica, para las horas 1 a 72, la lluvia de la hora previa (`PP`) y la temperatura a 2 m calibrada por el SMN (`T2`). Copia la grilla Lambert de 4 km tal como viene, sin reproyectar: un archivo por hora y variable, en centésimas, comprimido con gzip. El índice `wrf/ultimo.json` se escribe al final, así el sitio nunca ve una corrida a medio subir. Si la corrida ya está publicada, no hace nada. La corrida de 06 del 23/12 se publicó en 41 s en GitHub: `PP` pesa de 39 a 220 KB por hora y `T2` de 1,07 a 1,24 MB.
+- **Trabajo** (`trabajos/wrf.py`): corre cada 30 min, desde 2 h 15 min hasta 4 h 45 min después de la hora de cada corrida del SMN (00, 06, 12 y 18 UTC). Busca la corrida más reciente con sus 73 salidas horarias en el bucket público `smn-ar-wrf` de AWS y publica, para las horas 1 a 72, la lluvia de la hora previa (`PP`) y la temperatura a 2 m calibrada por el SMN (`T2`). Copia la grilla Lambert de 4 km tal como viene, sin reproyectar: un archivo por hora y variable, en centésimas, comprimido con gzip. El índice `wrf/ultimo.json` se escribe al final, así el sitio nunca ve una corrida a medio subir. Si la corrida ya está publicada, no hace nada. El SMN sube cada corrida entera de una vez: del 20 al 22/12, la hora 72 llegó entre 2 h 28 min y 2 h 40 min después de la hora de la corrida; la de las 06 del 23/12, a los 38 min. La corrida de 06 del 23/12 se publicó en 41 s en GitHub: `PP` pesa de 39 a 220 KB por hora y `T2` de 1,07 a 1,24 MB.
 - **Sitio:** «WRF SMN» suma un modelo al selector del mapa, con lluvia y temperatura hora por hora. El navegador arma cada tile desde la grilla: cada píxel toma la celda que contiene su centro, con la escala de colores de Open-Meteo. El encabezado da la corrida y la validez, y aclara «SMN, copiado por este sitio». En temperatura agrega la nota de la calibración RAFK. Nubosidad, CAPE y ráfagas dicen que la corrida no las trae. El panel por punto sigue con ECMWF, GFS e ICON: con el WRF elegido muestra el valor de la celda del mapa y aclara que el panel no tiene ese modelo. El aviso de fuentes suma «Pronóstico WRF del SMN». La página «Acerca» explica la capa y su licencia (CC BY 2.5 Argentina). La dirección de los archivos vive solo en `src/sources/trabajos.ts`.
 - **Pruebas:**
   - En `tiempogl-trabajos`, 16 con pytest sin red. `tests/test_wrf_publicado.py` baja tres horas publicadas (la primera, la 36 y la última) y compara cada celda con el NetCDF original del SMN, con tolerancia de media centésima; usa la red y se corre con `-m red`. Pasaron las 3.
   - En el sitio, Vitest: 159 pruebas en 22 archivos, entre ellas la proyección Lambert contra 8 celdas del NetCDF (error menor a 20 m) y la lectura de la grilla y el dibujo de un tile. `e2e/wrf.spec.ts` sirve una corrida de prueba y revisa el selector, el encabezado, los créditos, la leyenda, la nota RAFK, el panel, las variables que faltan y el aviso cuando el WRF no responde: 6 de 6 en escritorio y celular.
+  - El cron del WRF dispara. El 23/12, la corrida programada de las 14:18 UTC encontró la de 06 ya publicada y no hizo nada: el SMN todavía no había subido la de 12. Esa llegó a las 14:38 y la corrida programada de las 14:47 la publicó a las 14:49.
   - Suite e2e completa, en escritorio y celular: 63 pasaron, 2 se saltearon a propósito y 1 falló, la animación del infrarrojo en escritorio, porque GIBS respondió 404 a los tiles de las 13:20 UTC. En celular la misma prueba pasó. Al repetirla en escritorio pasó. Lint y compilación pasan.
 - **Revisado en Chrome** contra la vista previa local, con la corrida real, en escritorio (1280×800) y emulando un celular (390×844): la capa de lluvia cargó en 1,1 s y 0,8 s. A las 17 UTC, la celda de Rosario daba 29,4 °C en el panel, igual a lo publicado (29,36). Se ven las celdas de 4 km y el contorno de la celda elegida. El aviso de fuentes quedó oculto.
+
+### Cierre
+
+- **Pedidos y peso, medidos en producción** el 23/12 a las 13:50 UTC, en escritorio. Bytes transferidos, con cabeceras:
+  - Al abrir el sitio: 2 pedidos a `datos-tiempo` (índice de rayos y una ventana), 18 KB, de unos 3,5 MB y 92 pedidos en total. GIBS sigue siendo lo más pesado (2,4 MB).
+  - Animación de lo observado: 10 ventanas de rayos más, 229 KB, de 18 a 31 KB cada una. Cloudflare sirve los JSON con Brotli.
+  - WRF, lluvia: 8 pedidos, 1,4 MB (índice, la hora elegida y las 6 que se precargan).
+  - WRF, temperatura, en la misma hora: 7 pedidos más, 8,4 MB. Cada hora de `T2` pesa 1,2 MB comprimida.
+  - Sin tocar nada, el sitio vuelve a leer el índice de rayos cada 10 min y el del WRF cada hora, como los de los otros modelos (`REFRESCO_RAYOS_MS` y `REFRESCO_MODELO_MS` en `src/config.ts`). Esto sale del código, no se midió.
+- **Revisado en producción** después del despliegue de `92c7ce6`, en escritorio y emulando un celular, con la corrida real: la capa del WRF cargó en 1,1 s y 0,8 s, el encabezado, la nota RAFK, el panel (29,4 °C en Rosario a las 17 UTC) y el crédito «SMN · WRF 4 km (CC BY 2.5 AR)» se ven como en la vista previa. Todos los pedidos a `datos-tiempo` respondieron 200 y el aviso de fuentes quedó oculto.
+- PLAN.md registra la arquitectura del trabajo programado, el criterio de aceptación y el riesgo de los 60 días. CLAUDE.md aclara que el sitio sigue sin backend y que un trabajo aparte publica los archivos que lee.
+
+Para después:
+
+- La temperatura del WRF baja 8,4 MB con la precarga de 6 horas, mucho para un celular con datos. Opciones: décimas en vez de centésimas (unos 650 KB por hora), recortar la grilla a la región o precargar menos horas para este modelo. Está en `trabajos/wrf.py` de `tiempogl-trabajos` y en `src/config.ts`.
+- `/favicon.ico` responde 404: el sitio no tiene ícono.
 
 ## Precarga de las horas siguientes · 22/12/2026
 
