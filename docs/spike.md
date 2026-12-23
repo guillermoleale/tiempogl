@@ -267,6 +267,23 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
    - **Dónde publicar lo calculado.** Cloudflare Pages gratis permite 500 compilaciones por mes, y la documentación no aclara si las subidas directas cuentan: con rayos cada 10 min serían unas 4.300. R2 gratis da 10 GB, 1 millón de escrituras y 10 millones de lecturas por mes, sin costo de salida. La dirección `r2.dev` tiene límite de pedidos y es solo para desarrollo, así que va con dominio propio.
    - **GitHub Actions programado:** como mínimo cada 5 min. Con mucha carga se atrasa y puede saltear corridas; el comienzo de cada hora es el momento más cargado. En un repositorio público se apaga solo tras 60 días sin actividad. En un repositorio público los minutos son gratis.
 
+16. **Fase 8: fuentes y licencias, revisadas al empezar.** Leído y medido el 23/12/2026, solo con lectura, con una consulta por fuente.
+   - **Todas responden como dice PLAN.md.** Detalles nuevos:
+     - Open-Meteo informa un límite de 600 llamadas por minuto en la cabecera `X-RateLimit-Limit`. El costo medido de un pedido cuadra con la cantidad de series dividida 10, por la cantidad de días dividida 14: un año de 21 series contó 55 llamadas (21/10 × 365/14 = 54,75).
+     - Corridas enteras: GFS e ICON guardan unos 6 meses. La de GFS del 15/06/2026 está y la del 15/01/2026 no; la de ICON del 15/06/2026 está y la del 15/06/2025 no.
+     - Pronósticos pasados, qué trae cada modelo en Rosario: ECMWF (0,25° y 9 km) y AIFS no traen ráfagas ni CAPE; ICON no trae el día 7 ni CAPE; ARPEGE no trae el día 7 y en febrero de 2024 tampoco el viento; UKMO trae solo el día 1, y antes de 2025 hay meses sin datos; AIFS empieza a principios de 2025; CMA traía el día 7 en 2024 y ahora no; ECMWF de 0,25° no traía el día 7 en febrero de 2024.
+     - Open-Meteo define `_previous_day1` como «el valor pronosticado 24 horas antes de la hora válida», y así hasta el día 7.
+     - GLM: una hora pesa 54 MB el 22/12 a las 20 UTC y 89 MB el 29/06 a la misma hora. Desde 2024 serían de 1,5 a 2 TB. No se baja el pasado: los rayos cuentan desde que arranca el archivador.
+     - METAR en el IEM, año 2025: Rosario (SAAR) 9.355 partes y 78 días con tormenta (contando `VCTS` y `RETS`); Sauce Viejo (SAAV) 5.898 partes y 41 días. Paraná (SAAP, 2.800 partes) y Gualeguaychú (SAAG, 1.839) no tienen partes todo el día; Venado Tuerto, Marcos Juárez y Junín no tienen. Ráfagas y tormentas se verifican solo en Rosario y Sauce Viejo.
+     - Las 7 estaciones, con número OMM y código OACI, salen de la lista de estaciones de los datos abiertos del SMN (`observaciones/estaciones_smn.txt`).
+   - **Licencias.**
+     - SMN: la página «Descarga de datos» muestra sus términos y condiciones (`PAD_legales.pdf`), que dicen: «El SMN licencia todos sus contenidos bajo la licencia Creative Commons Atribución 2.5 Argentina». Resuelve la decisión abierta 1 de PLAN.md. Esas páginas rechazan los pedidos automáticos (403): se leyeron en Chrome.
+     - OGIMET: su página de licencia dice que los partes codificados son de cada país o institución de origen y remite a la Resolución 40 de la OMM. Para las estaciones argentinas, el SMN. El único límite escrito es 200.000 partes por pedido, y pide no abusar.
+     - IEM: dominio público; agradece que se lo cite. Limita a un pedido por segundo por IP y a 1.000 años-estación por pedido.
+     - Open-Meteo: datos bajo CC BY 4.0, con atribución. El plan gratuito es no comercial y pide menos de 10.000 llamadas por día, 5.000 por hora y 600 por minuto. Las licencias de origen cambian por modelo: la del UK Met Office es CC BY-SA 4.0.
+     - INA: sin verificar. Queda fuera de la etapa A.
+     - Conclusión: se pueden publicar resultados calculados con estos datos, citando las fuentes. Nada frena la etapa B.
+
 ## URLs confirmadas
 
 | Uso | URL |
