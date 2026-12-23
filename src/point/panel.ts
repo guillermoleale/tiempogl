@@ -3,9 +3,8 @@
 import {
   buscarDominio,
   DECIMALES_PUNTO,
-  type DominioOpenMeteo,
+  type Dominio,
   esSinDato,
-  MODELOS,
   MODELOS_PANEL,
   type ModeloPronostico,
   nombreDominio,
@@ -102,7 +101,7 @@ function muestra(modelo: ModeloPronostico): HTMLElement {
  */
 interface Columna {
   readonly modelo: ModeloPronostico;
-  readonly dominio: DominioOpenMeteo | null;
+  readonly dominio: Dominio | null;
   readonly motivo: string | null;
   readonly estado: EstadoSerie | undefined;
   readonly valores: ReadonlyMap<number, number | null>;
@@ -113,7 +112,7 @@ interface Columna {
  * para la probabilidad del ensamble ECMWF da la celda de 9 km de IFS. Ahí la
  * celda no se muestra y el mapa se lee en el punto elegido.
  */
-function celdaDeLaApi(dominio: DominioOpenMeteo): boolean {
+function celdaDeLaApi(dominio: Dominio): boolean {
   return dominio.modeloApi === undefined;
 }
 
@@ -600,7 +599,9 @@ export class PanelPunto {
   /** Por qué el panel no tiene el dato que muestra el mapa, si no lo tiene. */
   private motivoSinPanel(dominio: string, variable: VariablePanel): string | null {
     if (this.porDominio.has(dominio)) return null;
-    const modelo = MODELOS.find((m) => m.ensambleMapa?.id === dominio || Object.values(m.dominios).some((d) => d.id === dominio));
+    const modelo = MODELOS_PANEL.find(
+      (m) => m.ensambleMapa?.id === dominio || Object.values(m.dominios).some((d) => d.id === dominio),
+    );
     if (modelo === undefined) return 'el panel no tiene este modelo';
     const elegido = dominioDelPanel(modelo, variable);
     return esSinDato(elegido) ? `sin dato de ${modelo.nombre}: ${elegido.motivo}` : 'el panel no tiene este dominio';

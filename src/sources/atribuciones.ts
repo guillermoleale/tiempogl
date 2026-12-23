@@ -13,6 +13,10 @@ export const ENLACES = {
   libreriaCapas: 'https://github.com/open-meteo/weather-map-layer',
   /** Datos de GOES en AWS: licencia y atribución que pide NOAA. */
   noaaGoes: 'https://registry.opendata.aws/noaa-goes/',
+  /** WRF del SMN en AWS: registro, documentación del SMN y licencia. */
+  smnWrf: 'https://registry.opendata.aws/smn-ar-wrf-dataset/',
+  smnWrfDocumentacion: 'https://odp-aws-smn.github.io/documentation_wrf_det',
+  ccBy25Ar: 'https://creativecommons.org/licenses/by/2.5/ar/',
   /** Trabajos programados que arman las capas extra. */
   codigoTrabajos: 'https://github.com/guillermoleale/tiempogl-trabajos',
   /** El código de este sitio, bajo la GPL. */
@@ -21,6 +25,12 @@ export const ENLACES = {
 
 /** Atribución de las capas de pronóstico en el mapa. Open-Meteo pide un enlace junto a sus datos. */
 export const ATRIBUCION_OPEN_METEO = `Pronóstico: <a href="${ENLACES.openMeteo}">Open-Meteo.com</a> (<a href="${ENLACES.ccBy4}">CC BY 4.0</a>)`;
+
+/**
+ * Atribución de la capa del WRF en el mapa. La licencia del SMN pide atribución;
+ * el sitio aclara que los archivos son una copia reempaquetada.
+ */
+export const ATRIBUCION_WRF = `Pronóstico: <a href="${ENLACES.smnWrf}">SMN</a> · WRF 4 km (<a href="${ENLACES.ccBy25Ar}">CC BY 2.5 AR</a>), copiado por este sitio`;
 
 /** Atribución de los rayos en el mapa. NOAA pide atribución y que un dato recortado no se presente como original. */
 export const ATRIBUCION_GLM = `Rayos: <a href="${ENLACES.noaaGoes}">NOAA</a> · GOES-19 GLM, recortados por región en este sitio`;

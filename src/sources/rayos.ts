@@ -4,9 +4,7 @@
 // por región: ver docs/spike.md, punto 15.
 
 import { pedirJson } from './red';
-
-/** Dominio del bucket R2 con las capas extra. Las pruebas lo bloquean para simular la fuente caída. */
-export const HOST_DATOS = 'https://datos-tiempo.guillermoleale.com';
+import { HOST_DATOS, hora, lista, numero, objeto, texto } from './trabajos';
 
 /** Una ventana del índice: cuántos archivos del GLM se leyeron y cuántos rayos hay. */
 export interface VentanaIndice {
@@ -51,32 +49,6 @@ export function urlVentanaRayos(inicio: Date): string {
   const iso = inicio.toISOString();
   const nombre = `${iso.slice(0, 4)}${iso.slice(5, 7)}${iso.slice(8, 10)}T${iso.slice(11, 13)}${iso.slice(14, 16)}Z`;
   return `${HOST_DATOS}/rayos/${nombre}.json`;
-}
-
-function objeto(valor: unknown, que: string): Record<string, unknown> {
-  if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) throw new Error(`${que}: no es un objeto`);
-  return valor as Record<string, unknown>;
-}
-
-function numero(valor: unknown, que: string): number {
-  if (typeof valor !== 'number' || !Number.isFinite(valor)) throw new Error(`${que}: no es un número`);
-  return valor;
-}
-
-function texto(valor: unknown, que: string): string {
-  if (typeof valor !== 'string') throw new Error(`${que}: no es un texto`);
-  return valor;
-}
-
-function hora(valor: unknown, que: string): Date {
-  const t = Date.parse(texto(valor, que));
-  if (Number.isNaN(t)) throw new Error(`${que}: hora no reconocida`);
-  return new Date(t);
-}
-
-function lista(valor: unknown, que: string): unknown[] {
-  if (!Array.isArray(valor)) throw new Error(`${que}: no es una lista`);
-  return valor;
 }
 
 /** Lee rayos/ultimo.json. Lanza un error si no tiene la forma esperada. */

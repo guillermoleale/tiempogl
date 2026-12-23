@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { type BrowserContext, expect, type Page } from '@playwright/test';
 
 // Pasos que cambian entre escritorio y celular. En el celular, los selectores
@@ -165,4 +166,121 @@ export async function servirRayos(contexto: BrowserContext, host: string): Promi
     });
   });
   return pedidas;
+}
+
+const HORA_MS = 3_600_000;
+const SIN_CORS = { 'access-control-allow-origin': '*' };
+
+/** Corrida de prueba del WRF: la anterior a la última hora múltiplo de 6, como si la última no hubiera llegado. */
+export function corridaWrfDePrueba(ahora: number): Date {
+  return new Date(Math.floor(ahora / (6 * HORA_MS)) * 6 * HORA_MS - 6 * HORA_MS);
+}
+
+/**
+ * Valor de prueba en todas las celdas de una hora: la temperatura, 20 °C más una
+ * décima por hora de pronóstico; la lluvia, 0,01 mm más una centésima por hora.
+ * Así cada hora tiene un valor propio.
+ */
+export function valorWrfDePrueba(variable: string, horas: number): number {
+  return variable === 'temperature_2m' ? 20 + horas / 10 : 0.01 + horas / 100;
+}
+
+/**
+ * Archivo de prueba con el formato del trabajo programado: la proyección del WRF
+ * del SMN y 101 × 101 celdas de 4 km centradas en la de Rosario, con el mismo valor.
+ */
+function archivoWrfDePrueba(variable: string, corrida: Date, validez: Date): Buffer {
+  const nx = 101;
+  const ny = 101;
+  const cabecera = {
+    formato: 'tiempogl-rejilla-1',
+    variable,
+    unidad: variable === 'temperature_2m' ? '°C' : 'mm',
+    corrida: `${corrida.toISOString().slice(0, 19)}Z`,
+    validez: `${validez.toISOString().slice(0, 19)}Z`,
+    nx,
+    ny,
+    x0: 404_000 - 50 * 4000,
+    y0: 220_000 - 50 * 4000,
+    dx: 4000,
+    dy: 4000,
+    proyeccion: {
+      tipo: 'lambert_conformal_conic',
+      paralelos: [-35, -35],
+      meridianoCentral: -65,
+      latitudOrigen: -34.9999885559082,
+      radioTierra: 6_370_000,
+    },
+    escala: 0.01,
+    sinDato: -32768,
+  };
+  const entero = Math.round(valorWrfDePrueba(variable, (validez.getTime() - corrida.getTime()) / HORA_MS) * 100);
+  const texto = Buffer.from(JSON.stringify(cabecera));
+  const largo = Buffer.alloc(4);
+  largo.writeUInt32LE(texto.length);
+  const n = nx * ny;
+  const datos = Buffer.alloc(2 * n);
+  datos.fill(entero & 0xff, 0, n);
+  datos.fill((entero >> 8) & 0xff, n);
+  return gzipSync(Buffer.concat([largo, texto, datos]));
+}
+
+const ARCHIVO_WRF =
+  /\/wrf\/(\d{4})\/(\d\d)\/(\d\d)\/(\d\d)(\d\d)Z\/(\d{4})-(\d\d)-(\d\d)T(\d\d)(\d\d)\/([a-z0-9_]+)\.gz$/;
+
+/**
+ * Sirve un WRF de prueba en lugar del bucket de datos: el índice y un archivo por
+ * hora y variable, con el formato que publica el trabajo programado. La corrida
+ * queda fija desde que se llama. Con `caido`, responde 500 a todo. Devuelve las
+ * URLs pedidas y la corrida. Va después de `servirRayos`: Playwright prueba
+ * primero la última ruta registrada.
+ */
+export async function servirWrf(
+  contexto: BrowserContext,
+  host: string,
+  caido = false,
+): Promise<{ readonly pedidas: string[]; readonly corrida: Date }> {
+  const pedidas: string[] = [];
+  const corrida = corridaWrfDePrueba(Date.now());
+  await contexto.route(`${host}/wrf/**`, async (ruta) => {
+    const url = ruta.request().url();
+    pedidas.push(url);
+    if (caido) {
+      await ruta.fulfill({ status: 500, headers: SIN_CORS });
+      return;
+    }
+    if (url.endsWith('/wrf/ultimo.json')) {
+      const iso = (t: number): string => `${new Date(t).toISOString().slice(0, 19)}Z`;
+      await ruta.fulfill({
+        json: {
+          fuente: 'SMN · WRF determinístico 4 km, datos abiertos en AWS',
+          licencia: 'CC BY 2.5 AR',
+          corrida: iso(corrida.getTime()),
+          publicada: iso(corrida.getTime() + 3 * HORA_MS),
+          horas: Array.from({ length: 72 }, (_, h) => iso(corrida.getTime() + (h + 1) * HORA_MS)),
+          variables: ['precipitation', 'temperature_2m'],
+        },
+        headers: SIN_CORS,
+      });
+      return;
+    }
+    const m = ARCHIVO_WRF.exec(url);
+    if (m === null) {
+      await ruta.fulfill({ status: 404, headers: SIN_CORS });
+      return;
+    }
+    const [ca = 0, cm = 1, cd = 1, ch = 0, cmin = 0, va = 0, vm = 1, vd = 1, vh = 0, vmin = 0] = m
+      .slice(1, 11)
+      .map(Number);
+    await ruta.fulfill({
+      body: archivoWrfDePrueba(
+        m[11] ?? '',
+        new Date(Date.UTC(ca, cm - 1, cd, ch, cmin)),
+        new Date(Date.UTC(va, vm - 1, vd, vh, vmin)),
+      ),
+      contentType: 'application/octet-stream',
+      headers: SIN_CORS,
+    });
+  });
+  return { pedidas, corrida };
 }

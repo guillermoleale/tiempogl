@@ -31,13 +31,15 @@ export const CAPA_RAYOS = observadoRayos;
 export const CAPAS_PANEL: readonly [CapaPanel, ...CapaPanel[]] = [...CAPAS_PRONOSTICO, pronosticoProbabilidad];
 
 export {
+  atribucionCapa,
+  type CapaArchivo,
   celdaEnPunto,
-  leerUrlCapaOm,
-  precargarCapaOm,
-  registrarProtocoloOm,
-  seMuestraPorHora,
-  urlCapaOm,
+  leerUrlCapa,
+  precargarCapa,
+  registrarProtocolos,
+  urlCapa,
   valorEnPunto,
-} from './om';
-export type { CapaOm, ContornoCelda, EscalaOm, FranjaColor } from './om';
+} from './archivos';
+export { seMuestraPorHora } from './om';
+export type { ContornoCelda, EscalaOm, FranjaColor } from './om';
 export type { CapaPanel, CapaPronostico, CapaRayos, CapaSatelite } from './tipos';

@@ -1,5 +1,5 @@
 import type { MapLibreMap } from 'maplibre-gl';
-import { ATRIBUCION_OPEN_METEO } from '../sources/atribuciones';
+import { atribucionCapa } from '../layers';
 import { capaDebajoDeRotulos } from './orden';
 
 const PREFIJO = 'pronostico-';
@@ -39,12 +39,12 @@ export class PronosticoEnMapa {
     });
   }
 
-  /** URL om:// de la capa que se ve, o null si no hay ninguna. */
+  /** URL (om:// o wrf://) de la capa que se ve, o null si no hay ninguna. */
   get urlVisible(): string | null {
     return this.visible?.url ?? null;
   }
 
-  /** URL om:// de la capa que se está cargando, o null. */
+  /** URL (om:// o wrf://) de la capa que se está cargando, o null. */
   get urlPendiente(): string | null {
     return this.pendiente?.url ?? null;
   }
@@ -75,7 +75,7 @@ export class PronosticoEnMapa {
     }
     this.contador += 1;
     const id = `${PREFIJO}${String(this.contador)}`;
-    this.mapa.addSource(id, { type: 'raster', url, attribution: ATRIBUCION_OPEN_METEO });
+    this.mapa.addSource(id, { type: 'raster', url, attribution: atribucionCapa(url) });
     this.mapa.addLayer(
       { id, type: 'raster', source: id, paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } },
       capaDebajoDeRotulos(this.mapa),

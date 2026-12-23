@@ -3,12 +3,12 @@ import { geojsonRayos } from '../map/rayos';
 import {
   buscarVentana,
   finUltimaVentana,
-  HOST_DATOS,
   leerIndiceRayos,
   leerVentanaRayos,
   urlIndiceRayos,
   urlVentanaRayos,
 } from './rayos';
+import { HOST_DATOS } from './trabajos';
 
 // Mismo formato que publica trabajos/rayos.py en el repositorio tiempogl-trabajos.
 const INDICE = {

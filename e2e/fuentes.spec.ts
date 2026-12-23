@@ -3,7 +3,7 @@ import { HOST_MAPA_BASE } from '../src/sources/basemap';
 import { HOST_GIBS } from '../src/sources/gibs';
 import { HOST_S3 } from '../src/sources/openmeteo';
 import { HOST_API } from '../src/sources/puntual';
-import { HOST_DATOS } from '../src/sources/rayos';
+import { HOST_DATOS } from '../src/sources/trabajos';
 import { abrirPanel, escaparRegex, servirRayos } from './ayuda';
 
 // Criterio de aceptación de la Fase 5: con una fuente bloqueada a propósito, el

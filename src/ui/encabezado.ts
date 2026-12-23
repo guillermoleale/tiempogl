@@ -1,4 +1,4 @@
-import { type DominioOpenMeteo, nombreDominio } from '../config';
+import { buscarDominio, type Dominio, nombreDominio } from '../config';
 import { type CapaPanel, type CapaRayos, type CapaSatelite, seMuestraPorHora } from '../layers';
 import { horaGibs } from '../sources/gibs';
 import type { ArchivoCorrida } from '../sources/openmeteo';
@@ -25,12 +25,12 @@ export interface PronosticoVisible {
 export interface VistaPronostico {
   /** Capa y dominio que corresponden a la hora elegida: más allá de 5 días, la lluvia es probabilidad. */
   readonly capaElegida: CapaPanel;
-  readonly dominioElegido: DominioOpenMeteo;
+  readonly dominioElegido: Dominio;
   readonly visible: PronosticoVisible | null;
   /** La capa elegida todavía no es la que se ve. */
   readonly cargando: boolean;
   readonly aviso: string | null;
-  /** Corrida más nueva que Open-Meteo está publicando para el dominio visible, si hay. */
+  /** Corrida más nueva que el proveedor está publicando para el dominio visible, si hay. */
   readonly enCurso: Date | null;
 }
 
@@ -78,12 +78,15 @@ function filasPronostico(v: VistaEncabezado, paso: Paso, datos: DOMStringMap): N
     datos['variable'] = capa.variable;
     filas.push(el('div', { clase: 'titulo', texto: `${capa.nombre} · ${nombreDominio(archivo.dominio)}` }));
     filas.push(el('div', { clase: 'hora', texto: `Válido ${horaCompleta(v.ahora, archivo.horaValidez, true)}` }));
+    const dominio = buscarDominio(archivo.dominio);
     filas.push(
       el('div', {
         clase: 'fuente',
-        texto: `Corrida ${formatearDiaHora(archivo.horaCorrida)} (${formatearHoraUtc(archivo.horaCorrida)}) · Open-Meteo`,
+        texto: `Corrida ${formatearDiaHora(archivo.horaCorrida)} (${formatearHoraUtc(archivo.horaCorrida)}) · ${dominio?.proveedor === 'smn' ? 'SMN, copiado por este sitio' : 'Open-Meteo'}`,
       }),
     );
+    const nota = capa.variable === 'precipitation_probability' ? undefined : dominio?.notas?.[capa.variable];
+    if (nota !== undefined) filas.push(el('div', { clase: 'nota', texto: nota }));
     if (capa.variable === 'precipitation_probability') {
       filas.push(
         el('div', {

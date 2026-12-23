@@ -1,7 +1,7 @@
 // Armado de la tabla del panel a partir de las series de la API. Sin DOM.
 
 import {
-  type DominioOpenMeteo,
+  type Dominio,
   esSinDato,
   type ModeloPronostico,
   type SinDato,
@@ -28,25 +28,25 @@ export function redondearCoordenada(valor: number, decimales: number): number {
 export function dominiosDeVariable(
   modelos: readonly ModeloPronostico[],
   variable: VariablePronostico,
-): DominioOpenMeteo[] {
+): Dominio[] {
   return modelos.map((m) => m.dominios[variable]);
 }
 
 /** De qué dominio sale una variable del panel en un modelo, o por qué no hay dato. */
-export function dominioDelPanel(modelo: ModeloPronostico, variable: VariablePanel): DominioOpenMeteo | SinDato {
+export function dominioDelPanel(modelo: ModeloPronostico, variable: VariablePanel): Dominio | SinDato {
   return variable === 'precipitation_probability' ? modelo.probabilidadPanel : modelo.dominios[variable];
 }
 
 /** Variables que sirve cada dominio, según los modelos. Un pedido por dominio trae todas. */
 export function variablesPorDominio(modelos: readonly ModeloPronostico[]): Map<string, VariablePanel[]> {
   const resultado = new Map<string, VariablePanel[]>();
-  const agregar = (dominio: DominioOpenMeteo, variable: VariablePanel): void => {
+  const agregar = (dominio: Dominio, variable: VariablePanel): void => {
     const lista = resultado.get(dominio.id) ?? [];
     if (!lista.includes(variable)) lista.push(variable);
     resultado.set(dominio.id, lista);
   };
   for (const modelo of modelos) {
-    for (const [variable, dominio] of Object.entries(modelo.dominios) as [VariablePronostico, DominioOpenMeteo][]) {
+    for (const [variable, dominio] of Object.entries(modelo.dominios) as [VariablePronostico, Dominio][]) {
       agregar(dominio, variable);
     }
     if (!esSinDato(modelo.probabilidadPanel)) agregar(modelo.probabilidadPanel, 'precipitation_probability');

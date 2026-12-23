@@ -50,7 +50,7 @@ describe('capas de pronóstico', () => {
   });
 
   it('cada modelo tiene un dominio para cada capa', () => {
-    for (const modelo of MODELOS_PANEL) {
+    for (const modelo of [...MODELOS, ...MODELOS_PANEL]) {
       for (const capa of CAPAS_PRONOSTICO) expect(modelo.dominios[capa.variable].id).not.toBe('');
     }
   });
@@ -63,11 +63,22 @@ describe('capas de pronóstico', () => {
     expect(CAPAS_PRONOSTICO.map((c) => c.variable)).not.toContain('precipitation_probability');
   });
 
-  it('cada modelo del mapa tiene un ensamble para la probabilidad de lluvia', () => {
-    expect(MODELOS.map((m) => m.ensambleMapa?.id)).toEqual(['ecmwf_ifs025_ensemble', 'ncep_gefs05']);
+  it('ECMWF y GFS tienen un ensamble para la probabilidad de lluvia; el WRF llega a 72 h y no lo necesita', () => {
+    expect(MODELOS.map((m) => m.ensambleMapa?.id ?? null)).toEqual(['ecmwf_ifs025_ensemble', 'ncep_gefs05', null]);
   });
 
-  it('el panel tiene los modelos del mapa, en el mismo orden, y ICON al final', () => {
-    expect(MODELOS_PANEL.map((m) => m.id)).toEqual([...MODELOS.map((m) => m.id), 'icon']);
+  it('el mapa tiene ECMWF, GFS y el WRF del SMN; el panel, ECMWF, GFS e ICON', () => {
+    expect(MODELOS.map((m) => m.id)).toEqual(['ecmwf_ifs', 'gfs', 'wrf_smn']);
+    expect(MODELOS_PANEL.map((m) => m.id)).toEqual(['ecmwf_ifs', 'gfs', 'icon']);
+  });
+
+  it('el WRF sale de un solo dominio, del SMN, y los demás de Open-Meteo', () => {
+    const wrf = MODELOS.find((m) => m.id === 'wrf_smn');
+    expect(new Set(Object.values(wrf?.dominios ?? {}).map((d) => `${d.id} ${d.proveedor}`))).toEqual(
+      new Set(['smn_wrf smn']),
+    );
+    for (const modelo of MODELOS_PANEL) {
+      for (const dominio of Object.values(modelo.dominios)) expect(dominio.proveedor).toBe('open-meteo');
+    }
   });
 });

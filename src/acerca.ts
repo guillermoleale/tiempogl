@@ -1,6 +1,6 @@
 // Página «Acerca de los datos»: fuentes, licencias y límites del sitio.
 // Lo que dice de cada fuente sale de sus páginas de términos, leídas el 22/12/2026
-// (ver docs/spike.md, punto 13). La de NOAA, del registro de AWS, el 23/12/2026 (punto 15).
+// (ver docs/spike.md, punto 13). Las de NOAA y del SMN, del registro de AWS, el 23/12/2026 (punto 15).
 
 import './acerca.css';
 import {
@@ -79,6 +79,18 @@ raiz.replaceChildren(
     enlace('@openmeteo/weather-map-layer', ENLACES.libreriaCapas),
     '. Modelos: ECMWF IFS y GFS (0,13° y 0,25°). Para la probabilidad de lluvia, los ensambles ECMWF IFS 0,25° y GEFS 0,5°.',
   ),
+  el('h3', { texto: 'Capa de pronóstico: WRF del SMN' }),
+  p(
+    'Pronóstico WRF determinístico de 4 km del Servicio Meteorológico Nacional, de sus ',
+    enlace('datos abiertos', ENLACES.smnWrf),
+    ' en Amazon S3 (',
+    enlace('documentación del SMN', ENLACES.smnWrfDocumentacion),
+    '). Corre cuatro veces por día y llega hasta 72 h. El mismo ',
+    enlace('trabajo programado', ENLACES.codigoTrabajos),
+    ' copia cada corrida completa en el bucket del sitio: la lluvia de cada hora y la temperatura a 2 m, en la grilla original del SMN. ',
+    'No reproyecta ni interpola: solo redondea cada valor a centésimas. El mapa dibuja cada celda con la misma escala de colores que los otros modelos. ',
+    'La temperatura viene calibrada por el SMN con su método RAFK. El WRF no trae nubosidad, CAPE ni ráfagas.',
+  ),
   el('h3', { texto: 'Panel por punto: API de Open-Meteo' }),
   p(
     'Serie horaria de cada modelo en la celda más cercana al punto, sin corregir por altura. ',
@@ -116,6 +128,11 @@ raiz.replaceChildren(
       'parte del sistema ESDIS (Earth Science Data and Information System).',
     ],
     [
+      'SMN: el WRF se publica bajo la licencia ',
+      enlace('CC BY 2.5 Argentina', ENLACES.ccBy25Ar),
+      ', que pide atribución. Los archivos del sitio son una copia reempaquetada, con los valores redondeados a centésimas: no son el archivo original del SMN.',
+    ],
+    [
       'NOAA: sus datos en Amazon S3 son abiertos y se pueden usar libremente. NOAA pide atribución y que un dato modificado no se presente como original: los rayos del sitio son una selección por región, no el archivo original.',
     ],
     [
@@ -140,7 +157,7 @@ raiz.replaceChildren(
     `El aviso de confianza según el horizonte es una regla de este sitio, con cortes fijos en ${String(HORIZONTE_CORTO_H)} h y ${String(HORIZONTE_MEDIO_H / 24)} días. No mide el acierto de cada modelo.`,
     'Más allá de 5 días, la lluvia se muestra como probabilidad de un ensamble: ECMWF IFS 0,25° para ECMWF y GEFS 0,5° para GFS. El ensamble tiene su propia corrida y puede tener pasos más largos que el modelo: si no tiene una hora, se avisa y no se muestra nada.',
     'En el panel, la probabilidad de lluvia es solo de ECMWF. La API da la de GFS únicamente mezclada con otros modelos, y no se pudo confirmar de qué ensamble sale la de ICON.',
-    'ICON está solo en el panel: la librería del mapa no lee sus archivos.',
+    'ICON está solo en el panel: la librería del mapa no lee sus archivos. El WRF del SMN está solo en el mapa: la API de Open-Meteo no lo tiene.',
     'Cada modelo se muestra hasta donde llega su última corrida. Donde el modelo da un valor cada 3 o 6 h, Open-Meteo completa las horas intermedias.',
     'Las horas se muestran en hora de Argentina. Las corridas se nombran por su hora UTC.',
   ),
@@ -149,7 +166,7 @@ raiz.replaceChildren(
   p('Cuando una fuente tiene problemas, un aviso arriba del mapa dice qué falta y qué sigue funcionando:'),
   lista(
     `Sin respuesta: la fuente no respondió en ${segundos} s o respondió con un error. Si falla el mapa base, se sigue con un fondo liso.`,
-    `Datos viejos: no hay corrida nueva hace más de ${factor} veces el intervalo entre corridas del modelo. Para el satélite, la última imagen tiene más de ${horasImagen} h. Para los rayos, los últimos publicados tienen más de ${horasRayos} h.`,
+    `Datos viejos: no hay corrida nueva hace más de ${factor} veces el intervalo entre corridas del modelo; en el WRF, desde la última copia del trabajo programado. Para el satélite, la última imagen tiene más de ${horasImagen} h. Para los rayos, los últimos publicados tienen más de ${horasRayos} h.`,
     'Corrida en curso: si Open-Meteo está publicando una corrida más nueva que la del mapa, el encabezado lo dice.',
   ),
 

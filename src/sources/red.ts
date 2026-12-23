@@ -40,7 +40,9 @@ async function pedir<T>(
   leer: (respuesta: Response) => Promise<T>,
   esperaMs: number,
 ): Promise<T> {
-  const senal = AbortSignal.timeout(esperaMs);
+  // Se corta por el plazo o por la señal de quien pide, lo que llegue primero.
+  const plazo = AbortSignal.timeout(esperaMs);
+  const senal = opciones.signal ? AbortSignal.any([plazo, opciones.signal]) : plazo;
   let respuesta: Response;
   try {
     respuesta = await fetch(url, { ...opciones, signal: senal });
@@ -61,6 +63,10 @@ export function pedirJson(url: string, opciones: RequestInit = {}, esperaMs = ES
 
 export function pedirTexto(url: string, opciones: RequestInit = {}, esperaMs = ESPERA_MAXIMA_MS): Promise<string> {
   return pedir(url, opciones, (r) => r.text(), esperaMs);
+}
+
+export function pedirBytes(url: string, opciones: RequestInit = {}, esperaMs = ESPERA_MAXIMA_MS): Promise<ArrayBuffer> {
+  return pedir(url, opciones, (r) => r.arrayBuffer(), esperaMs);
 }
 
 /** Mensaje de un error cualquiera, para mostrar. */

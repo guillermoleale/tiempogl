@@ -6,11 +6,19 @@ export type VariablePronostico = 'precipitation' | 'cloud_cover' | 'cape' | 'win
 /** Variables del panel: las del mapa y la probabilidad de lluvia. */
 export type VariablePanel = VariablePronostico | 'precipitation_probability';
 
-/** Un conjunto de archivos de Open-Meteo: un modelo con una resolución y su propia corrida. */
-export interface DominioOpenMeteo {
+/**
+ * Quién publica los archivos de un dominio: Open-Meteo en su bucket S3, o el
+ * trabajo programado del sitio (repositorio tiempogl-trabajos), que copia en R2
+ * el WRF del SMN.
+ */
+export type Proveedor = 'open-meteo' | 'smn';
+
+/** Un conjunto de archivos de pronóstico: un modelo con una resolución y su propia corrida. */
+export interface Dominio {
   readonly id: string;
   /** Nombre para mostrar en el encabezado. */
   readonly nombre: string;
+  readonly proveedor: Proveedor;
   /**
    * Horas entre corridas, según `update_interval_seconds` del meta.json de la API
    * (leído el 22/12, ver docs/spike.md, punto 12). latest.json de S3 no lo trae:
@@ -22,6 +30,8 @@ export interface DominioOpenMeteo {
    * La probabilidad del ensamble ECMWF se pide como `ecmwf_ifs` (ver docs/spike.md, punto 12).
    */
   readonly modeloApi?: string;
+  /** Aclaración que el encabezado suma a una variable de este dominio. */
+  readonly notas?: Readonly<Partial<Record<VariablePronostico, string>>>;
 }
 
 /** Variable sin dato en un modelo, con el motivo. */
@@ -34,90 +44,128 @@ export interface ModeloPronostico {
   /** Nombre para el selector. */
   readonly nombre: string;
   /** De qué dominio sale cada variable. Una capa usa siempre un solo dominio. */
-  readonly dominios: Readonly<Record<VariablePronostico, DominioOpenMeteo>>;
+  readonly dominios: Readonly<Record<VariablePronostico, Dominio>>;
   /** Ensamble cuya probabilidad de lluvia muestra el mapa más allá de 5 días, o null si no hay. */
-  readonly ensambleMapa: DominioOpenMeteo | null;
+  readonly ensambleMapa: Dominio | null;
   /** De dónde sale la probabilidad de lluvia del panel, o por qué no hay. */
-  readonly probabilidadPanel: DominioOpenMeteo | SinDato;
+  readonly probabilidadPanel: Dominio | SinDato;
 }
 
-const ECMWF_IFS: DominioOpenMeteo = { id: 'ecmwf_ifs', nombre: 'ECMWF IFS', horasEntreCorridas: 6 };
+const ECMWF_IFS: Dominio = { id: 'ecmwf_ifs', nombre: 'ECMWF IFS', horasEntreCorridas: 6, proveedor: 'open-meteo' };
 // GFS está repartido en dos dominios en S3 (ver docs/spike.md, supuesto 4).
-const GFS_013: DominioOpenMeteo = { id: 'ncep_gfs013', nombre: 'GFS 0,13°', horasEntreCorridas: 6 };
-const GFS_025: DominioOpenMeteo = { id: 'ncep_gfs025', nombre: 'GFS 0,25°', horasEntreCorridas: 6 };
+const GFS_013: Dominio = { id: 'ncep_gfs013', nombre: 'GFS 0,13°', horasEntreCorridas: 6, proveedor: 'open-meteo' };
+const GFS_025: Dominio = { id: 'ncep_gfs025', nombre: 'GFS 0,25°', horasEntreCorridas: 6, proveedor: 'open-meteo' };
 // En la API, `dwd_icon` es ICON global: su meta.json redirige a `dwd_icon_global_native`.
-const ICON_GLOBAL: DominioOpenMeteo = { id: 'dwd_icon', nombre: 'ICON global', horasEntreCorridas: 6 };
+const ICON_GLOBAL: Dominio = { id: 'dwd_icon', nombre: 'ICON global', horasEntreCorridas: 6, proveedor: 'open-meteo' };
 // Ensambles: solo la probabilidad de lluvia (ver docs/spike.md, punto 12).
-const ECMWF_ENSAMBLE: DominioOpenMeteo = {
+const ECMWF_ENSAMBLE: Dominio = {
   id: 'ecmwf_ifs025_ensemble',
   nombre: 'Ensamble ECMWF IFS 0,25°',
   horasEntreCorridas: 6,
+  proveedor: 'open-meteo',
   modeloApi: 'ecmwf_ifs',
 };
-const GEFS_05: DominioOpenMeteo = { id: 'ncep_gefs05', nombre: 'Ensamble GEFS 0,5°', horasEntreCorridas: 6 };
-
-/** Modelos del selector, en orden. El primero es el modelo por defecto. */
-export const MODELOS: readonly [ModeloPronostico, ...ModeloPronostico[]] = [
-  {
-    id: 'ecmwf_ifs',
-    nombre: 'ECMWF IFS',
-    dominios: {
-      precipitation: ECMWF_IFS,
-      cloud_cover: ECMWF_IFS,
-      cape: ECMWF_IFS,
-      wind_gusts_10m: ECMWF_IFS,
-      temperature_2m: ECMWF_IFS,
-    },
-    ensambleMapa: ECMWF_ENSAMBLE,
-    probabilidadPanel: ECMWF_ENSAMBLE,
-  },
-  {
-    id: 'gfs',
-    nombre: 'GFS',
-    dominios: {
-      precipitation: GFS_013,
-      cloud_cover: GFS_013,
-      temperature_2m: GFS_013,
-      cape: GFS_025,
-      wind_gusts_10m: GFS_025,
-    },
-    ensambleMapa: GEFS_05,
-    // ncep_gfs013, ncep_gfs025 y los modelos GEFS no la traen; solo las variantes «seamless», que mezclan fuentes.
-    probabilidadPanel: { motivo: 'la API la da solo mezclada con otros modelos' },
-  },
-];
+const GEFS_05: Dominio = {
+  id: 'ncep_gefs05',
+  nombre: 'Ensamble GEFS 0,5°',
+  horasEntreCorridas: 6,
+  proveedor: 'open-meteo',
+};
 
 /**
- * Modelos del panel numérico, en orden. ICON va solo en el panel: la librería
- * del mapa no lee sus archivos (ver docs/spike.md).
+ * WRF determinístico del SMN, 4 km. Trae solo lluvia y temperatura; el índice
+ * que publica el trabajo programado dice qué variables tiene (ver docs/spike.md,
+ * punto 15).
  */
-export const MODELOS_PANEL: readonly [ModeloPronostico, ...ModeloPronostico[]] = [
-  ...MODELOS,
-  {
-    id: 'icon',
-    nombre: 'ICON',
-    dominios: {
-      precipitation: ICON_GLOBAL,
-      cloud_cover: ICON_GLOBAL,
-      cape: ICON_GLOBAL,
-      wind_gusts_10m: ICON_GLOBAL,
-      temperature_2m: ICON_GLOBAL,
-    },
-    ensambleMapa: null,
-    // La API la trae, pero no coincide con la fracción de miembros de ICON-EPS (ver docs/spike.md, punto 12).
-    probabilidadPanel: { motivo: 'no se pudo confirmar de qué ensamble sale' },
+const WRF_SMN: Dominio = {
+  id: 'smn_wrf',
+  nombre: 'WRF SMN 4 km',
+  horasEntreCorridas: 6,
+  proveedor: 'smn',
+  notas: {
+    temperature_2m: 'Temperatura calibrada por el SMN con su método RAFK.',
   },
+};
+
+const MODELO_ECMWF: ModeloPronostico = {
+  id: 'ecmwf_ifs',
+  nombre: 'ECMWF IFS',
+  dominios: {
+    precipitation: ECMWF_IFS,
+    cloud_cover: ECMWF_IFS,
+    cape: ECMWF_IFS,
+    wind_gusts_10m: ECMWF_IFS,
+    temperature_2m: ECMWF_IFS,
+  },
+  ensambleMapa: ECMWF_ENSAMBLE,
+  probabilidadPanel: ECMWF_ENSAMBLE,
+};
+
+const MODELO_GFS: ModeloPronostico = {
+  id: 'gfs',
+  nombre: 'GFS',
+  dominios: {
+    precipitation: GFS_013,
+    cloud_cover: GFS_013,
+    temperature_2m: GFS_013,
+    cape: GFS_025,
+    wind_gusts_10m: GFS_025,
+  },
+  ensambleMapa: GEFS_05,
+  // ncep_gfs013, ncep_gfs025 y los modelos GEFS no la traen; solo las variantes «seamless», que mezclan fuentes.
+  probabilidadPanel: { motivo: 'la API la da solo mezclada con otros modelos' },
+};
+
+// ICON va solo en el panel: la librería del mapa no lee sus archivos (ver docs/spike.md).
+const MODELO_ICON: ModeloPronostico = {
+  id: 'icon',
+  nombre: 'ICON',
+  dominios: {
+    precipitation: ICON_GLOBAL,
+    cloud_cover: ICON_GLOBAL,
+    cape: ICON_GLOBAL,
+    wind_gusts_10m: ICON_GLOBAL,
+    temperature_2m: ICON_GLOBAL,
+  },
+  ensambleMapa: null,
+  // La API la trae, pero no coincide con la fracción de miembros de ICON-EPS (ver docs/spike.md, punto 12).
+  probabilidadPanel: { motivo: 'no se pudo confirmar de qué ensamble sale' },
+};
+
+// El WRF del SMN va solo en el mapa: la API de Open-Meteo no lo tiene.
+const MODELO_WRF: ModeloPronostico = {
+  id: 'wrf_smn',
+  nombre: 'WRF SMN',
+  dominios: {
+    precipitation: WRF_SMN,
+    cloud_cover: WRF_SMN,
+    cape: WRF_SMN,
+    wind_gusts_10m: WRF_SMN,
+    temperature_2m: WRF_SMN,
+  },
+  ensambleMapa: null,
+  probabilidadPanel: { motivo: 'el SMN no la publica para este modelo' },
+};
+
+/** Modelos del selector del mapa, en orden. El primero es el modelo por defecto. */
+export const MODELOS: readonly [ModeloPronostico, ...ModeloPronostico[]] = [MODELO_ECMWF, MODELO_GFS, MODELO_WRF];
+
+/** Modelos del panel numérico, en orden. */
+export const MODELOS_PANEL: readonly [ModeloPronostico, ...ModeloPronostico[]] = [
+  MODELO_ECMWF,
+  MODELO_GFS,
+  MODELO_ICON,
 ];
 
 /** La probabilidad del panel no sale de ningún dominio en este modelo. */
-export function esSinDato(valor: DominioOpenMeteo | SinDato): valor is SinDato {
+export function esSinDato(valor: Dominio | SinDato): valor is SinDato {
   return 'motivo' in valor;
 }
 
 /** Todos los dominios que usa el sitio, sin repetir. */
-export function todosLosDominios(): DominioOpenMeteo[] {
-  const dominios = new Map<string, DominioOpenMeteo>();
-  for (const modelo of MODELOS_PANEL) {
+export function todosLosDominios(): Dominio[] {
+  const dominios = new Map<string, Dominio>();
+  for (const modelo of [...MODELOS, ...MODELOS_PANEL]) {
     const lista = [...Object.values(modelo.dominios), modelo.ensambleMapa, modelo.probabilidadPanel];
     for (const d of lista) if (d !== null && !esSinDato(d)) dominios.set(d.id, d);
   }
@@ -125,7 +173,7 @@ export function todosLosDominios(): DominioOpenMeteo[] {
 }
 
 /** Dominio por su identificador, o undefined si el sitio no lo usa. */
-export function buscarDominio(id: string): DominioOpenMeteo | undefined {
+export function buscarDominio(id: string): Dominio | undefined {
   return todosLosDominios().find((d) => d.id === id);
 }
 
@@ -135,7 +183,11 @@ export function nombreDominio(id: string): string {
 }
 
 /** Punto fijo del panel numérico. El mapa arranca centrado acá. */
-export const PUNTO_FIJO = { nombre: 'Rosario', lat: -32.95, lon: -60.65 } as const;
+export const PUNTO_FIJO = {
+  nombre: 'Rosario',
+  lat: -32.95,
+  lon: -60.65,
+} as const;
 
 /** Decimales con que se redondea el punto elegido: la caché y todos los pedidos usan ese punto. */
 export const DECIMALES_PUNTO = 3;
@@ -172,6 +224,12 @@ export const REINTENTO_TRAS_ERROR_MS = 5 * 60_000;
 
 /** Si una fuente no responde en este tiempo, se la da por caída. */
 export const ESPERA_MAXIMA_MS = 15_000;
+
+/**
+ * Plazo para bajar un archivo de una hora del WRF, de 0,1 a 1,3 MB: más largo
+ * que el de los pedidos chicos, para conexiones lentas.
+ */
+export const ESPERA_ARCHIVO_MS = 60_000;
 
 /**
  * Cortes del aviso de confianza según el horizonte, en horas desde ahora: hasta

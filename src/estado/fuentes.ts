@@ -4,7 +4,7 @@
 import { FACTOR_CORRIDA_VIEJA, IMAGEN_VIEJA_MS, RAYOS_VIEJOS_MS } from '../config';
 import type { MetadatosCorrida } from '../sources/openmeteo';
 
-export type IdFuente = 'mapa-base' | 'gibs' | 'rayos' | 's3' | 'api';
+export type IdFuente = 'mapa-base' | 'gibs' | 'rayos' | 's3' | 'wrf' | 'api';
 
 /** Caída: no respondió o respondió con error. Vieja: responde, pero sin datos nuevos. */
 export type EstadoFuente = 'caida' | 'vieja';
@@ -46,6 +46,12 @@ export const FUENTES: Readonly<
     vieja: 'El mapa muestra la última corrida publicada, que no es reciente.',
     sigue: 'El satélite, los rayos y el panel por punto siguen funcionando.',
   },
+  wrf: {
+    nombre: 'Pronóstico WRF del SMN (copiado por este sitio)',
+    falta: 'Falta la capa del WRF del SMN en el mapa.',
+    vieja: 'El mapa muestra la última corrida del WRF que copió el trabajo programado, que no es reciente.',
+    sigue: 'El satélite, los rayos, los otros modelos y el panel por punto siguen funcionando.',
+  },
   api: {
     nombre: 'Panel por punto (API de Open-Meteo)',
     falta: 'Faltan los números de esos modelos en el panel.',
@@ -55,7 +61,7 @@ export const FUENTES: Readonly<
 };
 
 /** Orden en que se muestran las fuentes. */
-export const ORDEN_FUENTES: readonly IdFuente[] = ['mapa-base', 'gibs', 'rayos', 's3', 'api'];
+export const ORDEN_FUENTES: readonly IdFuente[] = ['mapa-base', 'gibs', 'rayos', 's3', 'wrf', 'api'];
 
 /**
  * La corrida es vieja si, desde que se publicó, pasó más de FACTOR_CORRIDA_VIEJA

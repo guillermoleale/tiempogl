@@ -1,6 +1,7 @@
 import type { MapLibreMap } from 'maplibre-gl';
 import {
-  type DominioOpenMeteo,
+  buscarDominio,
+  type Dominio,
   ESPERA_PRONOSTICO_MS,
   HORAS_PRECARGA,
   MODELOS,
@@ -14,7 +15,14 @@ import {
   type VariablePanel,
   VENTANA_OBSERVADA_MIN,
 } from './config';
-import { corridaEnCurso, corridaVieja, imagenVieja, type ProblemaFuente, rayosViejos } from './estado/fuentes';
+import {
+  corridaEnCurso,
+  corridaVieja,
+  type IdFuente,
+  imagenVieja,
+  type ProblemaFuente,
+  rayosViejos,
+} from './estado/fuentes';
 import {
   CAPA_RAYOS,
   CAPAS_PANEL,
@@ -23,11 +31,11 @@ import {
   type CapaPanel,
   type CapaPronostico,
   type CapaSatelite,
-  leerUrlCapaOm,
-  precargarCapaOm,
+  leerUrlCapa,
+  precargarCapa,
   pronosticoProbabilidad,
-  registrarProtocoloOm,
-  urlCapaOm,
+  registrarProtocolos,
+  urlCapa,
 } from './layers';
 import { esperarMapaBase } from './map/mapaBase';
 import { horasParaPrecargar, Precarga } from './map/precarga';
@@ -38,13 +46,8 @@ import { SateliteEnMapa } from './map/satelite';
 import { DatosPunto } from './point/datos';
 import { PanelPunto } from './point/panel';
 import { type EscalaGibs, horaDeUrlTile, pedirEscala, pedirHorasPublicadas } from './sources/gibs';
-import {
-  leerUrlArchivo,
-  type MetadatosCorrida,
-  pedirCorridaEnCurso,
-  pedirMetadatosCorrida,
-  urlArchivo,
-} from './sources/openmeteo';
+import { leerUrlArchivo, pedirCorridas, urlArchivo } from './sources/corridas';
+import type { MetadatosCorrida } from './sources/openmeteo';
 import {
   buscarVentana,
   finUltimaVentana,
@@ -89,8 +92,13 @@ interface EstadoDominio {
 /** Capa que corresponde a una hora: más allá de 5 días, la lluvia se muestra como probabilidad. */
 interface CapaEfectiva {
   readonly capa: CapaPanel;
-  readonly dominio: DominioOpenMeteo;
+  readonly dominio: Dominio;
   readonly ensamble: boolean;
+}
+
+/** Fuente del aviso de fuentes a la que pertenecen los archivos de un dominio. */
+function fuenteDeDominio(dominio: Dominio): IdFuente {
+  return dominio.proveedor === 'smn' ? 'wrf' : 's3';
 }
 
 function elemento(id: string): HTMLElement {
@@ -143,7 +151,7 @@ class App {
   private readonly satelite: SateliteEnMapa;
   private readonly pronostico: PronosticoEnMapa;
   /** Horas que siguen a la elegida, bajadas de antemano al caché de la capa. */
-  private readonly precarga = new Precarga(precargarCapaOm);
+  private readonly precarga = new Precarga(precargarCapa);
   private readonly barra: BarraTiempo;
   private readonly marca: PuntoEnMapa;
   private readonly rayos: RayosEnMapa;
@@ -210,12 +218,12 @@ class App {
   }
 
   /** Dominio del que sale la capa de pronóstico elegida. */
-  private get dominio(): DominioOpenMeteo {
+  private get dominio(): Dominio {
     return this.modelo.dominios[this.capaPronostico.variable];
   }
 
   /** Dominios de S3 que hacen falta: el de la capa elegida y, con la lluvia, el ensamble. */
-  private dominiosEnUso(): DominioOpenMeteo[] {
+  private dominiosEnUso(): Dominio[] {
     const ensamble = this.modelo.ensambleMapa;
     const conEnsamble = this.capaPronostico.variable === 'precipitation' && ensamble !== null;
     return conEnsamble ? [this.dominio, ensamble] : [this.dominio];
@@ -404,19 +412,22 @@ class App {
   }
 
   /**
-   * Pide latest.json e in-progress.json de un dominio, salvo que se hayan pedido
-   * hace menos de REFRESCO_MODELO_MS (REINTENTO_TRAS_ERROR_MS si falló) o que ya
-   * haya un pedido en curso. Los metadatos anteriores se conservan hasta que
-   * llegan los nuevos.
+   * Pide los metadatos de un dominio: latest.json e in-progress.json en
+   * Open-Meteo, wrf/ultimo.json en el WRF. No los pide si se pidieron hace menos
+   * de REFRESCO_MODELO_MS (REINTENTO_TRAS_ERROR_MS si falló) o si ya hay un
+   * pedido en curso. Los metadatos anteriores se conservan hasta que llegan los
+   * nuevos.
    */
   private pedirDominio(id: string): Promise<void> {
     const enCurso = this.pedidosDominio.get(id);
     if (enCurso) return enCurso;
+    const dominio = buscarDominio(id);
+    if (dominio === undefined) return Promise.resolve();
     const anterior = this.dominios.get(id);
     const pedido = Date.now();
     const espera = anterior?.error === null ? REFRESCO_MODELO_MS : REINTENTO_TRAS_ERROR_MS;
     if (anterior && pedido - anterior.pedido < espera) return Promise.resolve();
-    const promesa = Promise.allSettled([pedirMetadatosCorrida(id), pedirCorridaEnCurso(id)])
+    const promesa = Promise.allSettled(pedirCorridas(dominio))
       .then(([ultima, publicandose]) => {
         if (ultima.status === 'fulfilled') {
           const enCurso = publicandose.status === 'fulfilled' ? publicandose.value : null;
@@ -498,7 +509,13 @@ class App {
       return null;
     }
     this.avisoPronostico = null;
-    return urlCapaOm(urlArchivo(meta.dominio, meta.horaCorrida, paso.hora), capa.variable, paso.hora, meta.horasValidez);
+    return urlCapa(
+      dominio,
+      urlArchivo(dominio, meta.horaCorrida, paso.hora),
+      capa.variable,
+      paso.hora,
+      meta.horasValidez,
+    );
   }
 
   private mostrar(indice: number): void {
@@ -548,19 +565,20 @@ class App {
    */
   private revisarPrecarga(): void {
     const pedida = this.urlPronosticoPedida;
-    const capaOm = pedida === null ? null : leerUrlCapaOm(pedida);
-    const archivo = capaOm === null ? null : leerUrlArchivo(capaOm.urlArchivo);
-    if (pedida === null || capaOm === null || archivo === null) {
+    const capaArchivo = pedida === null ? null : leerUrlCapa(pedida);
+    const archivo = capaArchivo === null ? null : leerUrlArchivo(capaArchivo.urlArchivo);
+    if (pedida === null || capaArchivo === null || archivo === null) {
       this.precarga.cancelar(null);
       return;
     }
     if (this.cargandoDominio || this.pronostico.urlVisible !== pedida) {
       // La hora elegida va primero: se corta lo pendiente, salvo el archivo de esa misma hora.
-      this.precarga.cancelar({ urlArchivo: capaOm.urlArchivo, variable: capaOm.variable });
+      this.precarga.cancelar({ urlArchivo: capaArchivo.urlArchivo, variable: capaArchivo.variable });
       return;
     }
     const meta = this.dominios.get(archivo.dominio)?.meta ?? null;
-    if (meta === null || meta.horaCorrida.getTime() !== archivo.horaCorrida.getTime()) {
+    const dominio = buscarDominio(archivo.dominio);
+    if (meta === null || dominio === undefined || meta.horaCorrida.getTime() !== archivo.horaCorrida.getTime()) {
       this.precarga.cancelar(null);
       return;
     }
@@ -570,15 +588,15 @@ class App {
       meta.horasValidez,
       (hora) => {
         const efectiva = this.capaEfectiva({ tipo: 'pronostico', hora });
-        return efectiva.dominio.id === archivo.dominio && efectiva.capa.variable === capaOm.variable;
+        return efectiva.dominio.id === archivo.dominio && efectiva.capa.variable === capaArchivo.variable;
       },
       HORAS_PRECARGA,
     );
     this.precarga.iniciar(
       pedida,
       horas.map((hora) => ({
-        urlArchivo: urlArchivo(archivo.dominio, archivo.horaCorrida, hora),
-        variable: capaOm.variable,
+        urlArchivo: urlArchivo(dominio, archivo.horaCorrida, hora),
+        variable: capaArchivo.variable,
       })),
     );
   }
@@ -586,11 +604,11 @@ class App {
   /** Capa de pronóstico en pantalla, leída de su URL. */
   private pronosticoVisible(): PronosticoVisible | null {
     const url = this.pronostico.urlVisible;
-    const capaOm = url === null ? null : leerUrlCapaOm(url);
-    const archivo = capaOm === null ? null : leerUrlArchivo(capaOm.urlArchivo);
-    const capa = CAPAS_PANEL.find((c) => c.variable === capaOm?.variable);
-    if (capaOm === null || archivo === null || capa === undefined) return null;
-    return { capa, archivo, horasPaso: capaOm.horasPaso };
+    const capaArchivo = url === null ? null : leerUrlCapa(url);
+    const archivo = capaArchivo === null ? null : leerUrlArchivo(capaArchivo.urlArchivo);
+    const capa = CAPAS_PANEL.find((c) => c.variable === capaArchivo?.variable);
+    if (capaArchivo === null || archivo === null || capa === undefined) return null;
+    return { capa, archivo, horasPaso: capaArchivo.horasPaso };
   }
 
   /** Problemas de cada fuente, para el aviso de arriba. */
@@ -646,14 +664,15 @@ class App {
     for (const dominio of this.dominiosEnUso()) {
       const estado = this.dominios.get(dominio.id);
       if (estado === undefined) continue;
+      const fuente = fuenteDeDominio(dominio);
       if (estado.error !== null) {
-        lista.push({ fuente: 's3', estado: 'caida', parte: dominio.nombre, detalle: estado.error });
+        lista.push({ fuente, estado: 'caida', parte: dominio.nombre, detalle: estado.error });
         continue;
       }
       const meta = estado.meta;
       if (meta?.modificada != null && corridaVieja(ahora, meta.modificada, dominio.horasEntreCorridas * HORA_MS)) {
         lista.push({
-          fuente: 's3',
+          fuente,
           estado: 'vieja',
           parte: dominio.nombre,
           detalle: `la última corrida es la ${formatearFechaUtc(meta.horaCorrida)}, publicada ${formatearDistancia(new Date(ahora), meta.modificada)}`,
@@ -661,7 +680,12 @@ class App {
       }
     }
     if (this.pronostico.error !== null) {
-      lista.push({ fuente: 's3', estado: 'caida', parte: 'archivo de la hora elegida', detalle: 'no se pudo cargar' });
+      lista.push({
+        fuente: fuenteDeDominio(this.capaEfectiva(this.eje.pasos[this.indice] ?? null).dominio),
+        estado: 'caida',
+        parte: 'archivo de la hora elegida',
+        detalle: 'no se pudo cargar',
+      });
     }
 
     lista.push(...this.panel.problemas(ahora));
@@ -741,7 +765,7 @@ export async function iniciarApp(mapa: MapLibreMap): Promise<void> {
     barra: elemento('barra-tiempo'),
     panel: elemento('panel-punto'),
   };
-  registrarProtocoloOm();
+  registrarProtocolos();
   prepararCelular(mapa);
   // Si el mapa base no carga, se sigue con un fondo liso: el resto no depende de él.
   const base = await esperarMapaBase(mapa);

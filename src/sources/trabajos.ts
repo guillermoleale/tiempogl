@@ -1,0 +1,34 @@
+// Archivos que arma el trabajo programado del repositorio tiempogl-trabajos y
+// publica en el bucket R2 del sitio: los rayos del GLM y el WRF del SMN.
+
+/** Dominio del bucket R2 con las capas extra. Las pruebas lo bloquean para simular la fuente caída. */
+export const HOST_DATOS = 'https://datos-tiempo.guillermoleale.com';
+
+// Lectura de los JSON que publica el trabajo: cada función lanza un error con
+// qué campo no tiene la forma esperada.
+
+export function objeto(valor: unknown, que: string): Record<string, unknown> {
+  if (typeof valor !== 'object' || valor === null || Array.isArray(valor)) throw new Error(`${que}: no es un objeto`);
+  return valor as Record<string, unknown>;
+}
+
+export function numero(valor: unknown, que: string): number {
+  if (typeof valor !== 'number' || !Number.isFinite(valor)) throw new Error(`${que}: no es un número`);
+  return valor;
+}
+
+export function texto(valor: unknown, que: string): string {
+  if (typeof valor !== 'string') throw new Error(`${que}: no es un texto`);
+  return valor;
+}
+
+export function hora(valor: unknown, que: string): Date {
+  const t = Date.parse(texto(valor, que));
+  if (Number.isNaN(t)) throw new Error(`${que}: hora no reconocida`);
+  return new Date(t);
+}
+
+export function lista(valor: unknown, que: string): unknown[] {
+  if (!Array.isArray(valor)) throw new Error(`${que}: no es una lista`);
+  return valor;
+}

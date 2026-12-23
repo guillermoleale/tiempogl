@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { HOST_DATOS } from '../src/sources/rayos';
+import { HOST_DATOS } from '../src/sources/trabajos';
 import { abrirCapas, cerrarCapas, RAYOS_DE_PRUEBA, servirRayos } from './ayuda';
 
 // Fase 7: rayos del GLM en el tramo observado. El bucket de datos se reemplaza
