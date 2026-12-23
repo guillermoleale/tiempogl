@@ -44,7 +44,7 @@ import { BarraTiempo } from './timeline/control';
 import { armarEje, buscarPasoCercano, type Eje, indiceUltimaImagen, type Paso, type PasoPronostico } from './timeline/eje';
 import { formatearDiaHora, formatearDistancia, formatearFechaUtc, formatearHora } from './timeline/formato';
 import { marcasHorizonte, tramoHorizonte } from './timeline/horizonte';
-import { esCelular, prepararCelular } from './ui/celular';
+import { cerrarCapas, esCelular, prepararCelular } from './ui/celular';
 import { dibujarEncabezado, type PronosticoVisible } from './ui/encabezado';
 import { dibujarEstadoFuentes } from './ui/estado';
 import { dibujarLeyenda, dibujarLeyendaPronostico } from './ui/leyenda';
@@ -147,6 +147,11 @@ class App {
     );
     mapa.on('click', (evento) => {
       this.panel.fijarPunto(evento.lngLat.lat, evento.lngLat.lng, null);
+      // En el celular, el panel plegado se abre con el punto elegido, en lugar de los selectores.
+      if (esCelular()) {
+        cerrarCapas();
+        this.panel.abrir();
+      }
     });
     this.barra = new BarraTiempo(ui.barra, (i) => {
       this.siguiendoUltima = !this.barra.reproduciendo && i === indiceUltimaImagen(this.eje);

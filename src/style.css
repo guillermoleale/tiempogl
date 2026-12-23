@@ -634,11 +634,14 @@ legend {
     margin: 1px 8px 0 0;
   }
 
+  /* Con varias fuentes caídas, el aviso se desplaza adentro y deja lugar al resto. */
   #estado-fuentes {
     grid-row: 2;
     width: auto;
     left: auto;
     transform: none;
+    max-height: max(56px, 12vh);
+    overflow-y: auto;
   }
 
   #boton-capas {
@@ -749,7 +752,7 @@ legend {
 
   .controles button {
     min-width: 44px;
-    height: 40px;
+    height: 44px;
   }
 
   .deslizador {

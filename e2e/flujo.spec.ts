@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { ARCHIVO_LICENCIAS } from '../src/config';
 import { HOST_S3 } from '../src/sources/openmeteo';
+import { HOST_API } from '../src/sources/puntual';
 import { abrirCapas, abrirPanel, cerrarCapas, clicEnElMapa, esCelular, escaparRegex } from './ayuda';
 
 // Fase 6: prueba de humo del flujo completo, en escritorio y en celular.
@@ -98,6 +99,8 @@ test.describe('flujo completo', () => {
     // Clic en un punto del mapa: el panel deja Rosario y trae los números de la API.
     await clicEnElMapa(page, { x: 820, y: 450 });
     await expect(panel).toHaveAttribute('data-punto', '');
+    // En el celular, el punto elegido abre el panel; en escritorio ya está abierto.
+    await expect(panel).not.toHaveClass(/plegado/);
     await abrirPanel(page);
     await expect(panel).toHaveAttribute('data-listo', 'si', { timeout: 30_000 });
     await expect(panel.locator('td[data-dominio="ecmwf_ifs"][data-valor]:not([data-valor=""])').first()).toBeAttached();
@@ -135,5 +138,29 @@ test.describe('flujo completo', () => {
     await verSinSuperposiciones(page, 'con los selectores a la vista');
     await abrirPanel(page);
     await verSinSuperposiciones(page, 'con el panel abierto');
+  });
+
+  test('en un celular chico, con una fuente caída y más allá de 5 días, tampoco', async ({ page, context }) => {
+    test.skip(!esCelular(page), 'solo en el celular');
+    // El peor caso de alto: el aviso de fuentes y los avisos del encabezado a la vez.
+    await context.route((url) => url.toString().startsWith(HOST_API), (ruta) => ruta.abort());
+    await page.setViewportSize({ width: 360, height: 640 });
+    await abrir(page);
+    await expect(page.locator('#estado-fuentes [data-fuente="api"]')).toHaveAttribute('data-estado', 'caida', {
+      timeout: 45_000,
+    });
+    const max = Number(await page.locator('#barra-tiempo input[type=range]').getAttribute('max'));
+    await page.locator('#barra-tiempo input[type=range]').fill(String(max - 1));
+    await expect(page.locator('#encabezado')).toHaveAttribute('data-tramo', 'largo');
+    await verSinSuperposiciones(page, 'con el aviso de fuentes');
+    // El panel plegado no queda recortado: entra entera su cabecera, con el botón «Mostrar».
+    const entera = await page
+      .locator('#panel-punto')
+      .evaluate((panel) => panel.clientHeight >= (panel.querySelector<HTMLElement>('.cabecera')?.offsetHeight ?? Infinity));
+    expect(entera, 'la cabecera del panel plegado entra entera').toBe(true);
+    await abrirCapas(page);
+    await verSinSuperposiciones(page, 'con el aviso y los selectores');
+    await abrirPanel(page);
+    await verSinSuperposiciones(page, 'con el aviso y el panel');
   });
 });

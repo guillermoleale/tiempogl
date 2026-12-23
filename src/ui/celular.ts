@@ -9,22 +9,30 @@ export function esCelular(): boolean {
   return window.matchMedia(CONSULTA_CELULAR).matches;
 }
 
+function mostrarCapas(abiertas: boolean): void {
+  document.documentElement.dataset['capas'] = abiertas ? 'abiertas' : 'cerradas';
+  document.getElementById('boton-capas')?.setAttribute('aria-expanded', String(abiertas));
+}
+
+/** Oculta los selectores del celular, por ejemplo al abrir el panel del punto. */
+export function cerrarCapas(): void {
+  mostrarCapas(false);
+}
+
 /**
  * Conecta el botón «Capas», que en el celular muestra u oculta los selectores, y
  * publica el alto de la atribución del mapa en `--alto-atribucion`: en el celular
  * los paneles se apilan arriba de ella para no taparla.
  */
 export function prepararCelular(mapa: MapLibreMap): void {
-  const raiz = document.documentElement;
   const boton = document.getElementById('boton-capas');
   if (boton !== null) {
-    raiz.dataset['capas'] = 'cerradas';
+    mostrarCapas(false);
     boton.addEventListener('click', () => {
-      const abiertas = raiz.dataset['capas'] !== 'abiertas';
-      raiz.dataset['capas'] = abiertas ? 'abiertas' : 'cerradas';
-      boton.setAttribute('aria-expanded', String(abiertas));
+      mostrarCapas(document.documentElement.dataset['capas'] !== 'abiertas');
     });
   }
+  const raiz = document.documentElement;
   const esquina = mapa.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-bottom-right');
   if (esquina !== null) {
     new ResizeObserver(() => {

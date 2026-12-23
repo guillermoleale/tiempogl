@@ -177,6 +177,13 @@ export class PanelPunto {
     this.dibujar();
   }
 
+  /** Despliega el panel si estaba plegado. */
+  abrir(): void {
+    if (!this.plegado) return;
+    this.plegado = false;
+    this.dibujar();
+  }
+
   get variableElegida(): VariablePanel {
     return this.variable;
   }
