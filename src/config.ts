@@ -155,6 +155,18 @@ export const PASO_OBSERVADO_MIN = 10;
 export const REFRESCO_GIBS_MS = 10 * 60_000;
 export const REFRESCO_MODELO_MS = 60 * 60_000;
 
+/**
+ * Cada cuánto se vuelve a pedir el índice de rayos. El trabajo programado que
+ * los arma corre cada 10 min (repositorio tiempogl-trabajos).
+ */
+export const REFRESCO_RAYOS_MS = 10 * 60_000;
+
+/**
+ * Los rayos están viejos si la última ventana publicada terminó hace más de
+ * esto. GitHub puede atrasar o saltear las corridas programadas.
+ */
+export const RAYOS_VIEJOS_MS = 60 * 60_000;
+
 /** Después de un pedido fallido, cuánto esperar antes de repetirlo. */
 export const REINTENTO_TRAS_ERROR_MS = 5 * 60_000;
 

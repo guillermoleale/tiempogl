@@ -23,6 +23,24 @@ export interface CapaSatelite {
   readonly notaLeyenda: string | null;
 }
 
+/** Capa de rayos observados: un punto por rayo, encima del satélite. */
+export interface CapaRayos {
+  readonly id: string;
+  /** Nombre corto para el selector. */
+  readonly nombre: string;
+  /** Descripción del producto para el encabezado. */
+  readonly descripcion: string;
+  /** Quién produce el dato y quién lo arma para el sitio. */
+  readonly fuente: string;
+  /** Color del punto y de su borde. */
+  readonly color: string;
+  readonly borde: string;
+  /** Radio del punto en píxeles. */
+  readonly radio: number;
+  /** Texto de la leyenda. */
+  readonly leyenda: string;
+}
+
 /**
  * Definición de una capa de pronóstico de Open-Meteo. Sin parámetro, es una capa
  * del selector del mapa; `CapaPanel` incluye además la probabilidad de lluvia.

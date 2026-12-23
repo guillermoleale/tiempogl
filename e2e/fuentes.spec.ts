@@ -3,7 +3,8 @@ import { HOST_MAPA_BASE } from '../src/sources/basemap';
 import { HOST_GIBS } from '../src/sources/gibs';
 import { HOST_S3 } from '../src/sources/openmeteo';
 import { HOST_API } from '../src/sources/puntual';
-import { abrirPanel, escaparRegex } from './ayuda';
+import { HOST_DATOS } from '../src/sources/rayos';
+import { abrirPanel, escaparRegex, servirRayos } from './ayuda';
 
 // Criterio de aceptación de la Fase 5: con una fuente bloqueada a propósito, el
 // sitio sigue funcionando y avisa qué falta.
@@ -18,7 +19,7 @@ type Parte = 'satelite' | 'pronostico' | 'panel';
 type Modo = 'rechazada' | 'sin respuesta';
 
 interface Caso {
-  readonly fuente: 'mapa-base' | 'gibs' | 's3' | 'api';
+  readonly fuente: 'mapa-base' | 'gibs' | 'rayos' | 's3' | 'api';
   readonly host: string;
   /** Texto que tiene que aparecer en el aviso. */
   readonly nombre: string;
@@ -31,6 +32,7 @@ const CASOS: readonly Caso[] = [
   { fuente: 's3', host: HOST_S3, nombre: 'archivos de Open-Meteo', siguen: ['satelite', 'panel'] },
   { fuente: 'api', host: HOST_API, nombre: 'API de Open-Meteo', siguen: ['satelite', 'pronostico'] },
   { fuente: 'mapa-base', host: HOST_MAPA_BASE, nombre: 'OpenFreeMap', siguen: ['satelite', 'pronostico', 'panel'] },
+  { fuente: 'rayos', host: HOST_DATOS, nombre: 'Rayos', siguen: ['satelite', 'pronostico', 'panel'] },
 ];
 
 const MODOS: readonly Modo[] = ['rechazada', 'sin respuesta'];
@@ -93,6 +95,8 @@ test.describe('fuente bloqueada', () => {
     for (const modo of MODOS) {
       test(`${caso.fuente} ${modo}: avisa y sigue funcionando`, async ({ page, context }) => {
         const bloqueo = await bloquear(context, caso.host, modo);
+        // Los rayos reales dependen de que el trabajo programado haya corrido: se sirven de prueba.
+        if (caso.fuente !== 'rayos') await servirRayos(context, HOST_DATOS);
         const tile = caso.siguen.includes('satelite')
           ? context.waitForEvent('response', {
               predicate: (r) => r.url().startsWith(HOST_GIBS) && TILE_GIBS.test(r.url()) && r.ok(),

@@ -2,6 +2,23 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 7: capas extra · en curso desde el 23/12/2026
+
+Plan aprobado el 23/12: rayos primero, después el WRF del SMN, cada uno con su commit. La tasa de lluvia por satélite queda afuera: `ABI-L2-RRQPEF` de GOES-19 no publica desde el 02/11/2026 (ver `docs/spike.md`, punto 15).
+
+**Arquitectura.** El sitio sigue sin backend. Un trabajo programado aparte, en el repositorio público [tiempogl-trabajos](https://github.com/guillermoleale/tiempogl-trabajos), corre en GitHub Actions, arma archivos chicos y los publica en el bucket R2 `tiempogl`. El sitio los lee de `https://datos-tiempo.guillermoleale.com`, dirección que vive solo en `src/sources/rayos.ts`. La clave de R2 solo puede leer y escribir en ese bucket. Está en el llavero de la Mac y en los secretos del repositorio de trabajos, nunca en el código. R2 borra solo lo viejo: `rayos/` al día y `wrf/` a los 3 días.
+
+### Tramo 1: rayos del GLM
+
+- **Trabajo** (`trabajos/rayos.py`): corre cada 10 min, en los minutos 3, 13, 23, etc. Arma las ventanas de 10 min de las últimas 3 h que faltan, más las incompletas que terminaron hace menos de 1 h. Por ventana baja los 30 archivos de 20 s del GLM y se queda con los rayos de la región, tal como los da NOAA: centro, hora del primer evento y marca de calidad. No los agrupa ni los filtra por calidad. La primera corrida en GitHub armó 16 ventanas en 42 s, de 3.290 a 8.294 rayos cada una y de 82 a 207 KB.
+- **Sitio:** cada paso observado muestra los rayos de los 10 min que empiezan a la hora de su imagen, encima del satélite. El encabezado dice cuántos hay, de qué hora a qué hora y su fuente. Si faltan archivos del GLM, avisa que puede haber más rayos. Si el paso no tiene ventana publicada, lo dice. Una casilla en el selector de satélite los apaga. El aviso de fuentes suma «Rayos»: caída si no responde, vieja si lo último publicado tiene más de 1 h. La atribución de los rayos aparece solo con rayos en pantalla: en escritorio, junto a la de Open-Meteo, la línea de créditos pasaba a dos renglones y tapaba la barra de tiempo.
+- **Pruebas:**
+  - En `tiempogl-trabajos`, 8 con pytest, incluida la firma de los pedidos a R2 contra el ejemplo oficial de AWS. `tests/test_recuento.py` recuenta una ventana publicada desde los archivos de NOAA; usa la red y se corre con `-m red`.
+  - En el sitio, `e2e/rayos.spec.ts` con rayos de prueba y el caso «rayos» en `e2e/fuentes.spec.ts`. Las demás pruebas de fuentes sirven rayos de prueba para no depender de la hora real del trabajo.
+  - Suite e2e completa, en escritorio y celular: 57 pasaron, 2 se saltearon a propósito y 1 falló, el flujo completo en escritorio, por la línea de créditos en dos renglones. Después del arreglo pasan las pruebas de flujo, «Acerca» y rayos en los dos proyectos. Vitest: 142 pruebas en 19 archivos. Lint y compilación pasan.
+  - El cron de GitHub dispara: la primera corrida programada fue la de las 12:53 UTC del 23/12, con unos 4 min de atraso.
+- **Revisado en Chrome,** en escritorio (1280×800) y emulando un celular (390×844), con los rayos reales: 11 de los 13 pasos observados tenían rayos, con la cantidad del índice. Los dos más recientes decían que todavía no estaban publicados. El aviso de fuentes quedó oculto y los 12 pedidos a `datos-tiempo` respondieron 200.
+
 ## Precarga de las horas siguientes · 22/12/2026
 
 Cambio pedido aparte: no es una fase de PLAN.md. Resuelve el renglón «para después» de la Fase 3 sobre el tiempo de cada hora de ECMWF.

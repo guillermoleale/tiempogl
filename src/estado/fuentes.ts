@@ -1,10 +1,10 @@
 // Estado de cada fuente: caída o con datos viejos. Lógica pura, sin DOM ni red;
 // la hora de ahora se pasa como argumento.
 
-import { FACTOR_CORRIDA_VIEJA, IMAGEN_VIEJA_MS } from '../config';
+import { FACTOR_CORRIDA_VIEJA, IMAGEN_VIEJA_MS, RAYOS_VIEJOS_MS } from '../config';
 import type { MetadatosCorrida } from '../sources/openmeteo';
 
-export type IdFuente = 'mapa-base' | 'gibs' | 's3' | 'api';
+export type IdFuente = 'mapa-base' | 'gibs' | 'rayos' | 's3' | 'api';
 
 /** Caída: no respondió o respondió con error. Vieja: responde, pero sin datos nuevos. */
 export type EstadoFuente = 'caida' | 'vieja';
@@ -26,30 +26,36 @@ export const FUENTES: Readonly<
     nombre: 'Mapa base (OpenFreeMap)',
     falta: 'Se ve un fondo liso, sin calles, rutas ni nombres.',
     vieja: 'El mapa base puede no estar al día.',
-    sigue: 'El satélite, el pronóstico en el mapa y el panel por punto siguen funcionando.',
+    sigue: 'El satélite, los rayos, el pronóstico en el mapa y el panel por punto siguen funcionando.',
   },
   gibs: {
     nombre: 'Satélite (NASA GIBS)',
     falta: 'Pueden faltar las imágenes de satélite o su escala de colores.',
     vieja: 'Las imágenes de satélite no están al día.',
-    sigue: 'El pronóstico en el mapa y el panel por punto siguen funcionando.',
+    sigue: 'Los rayos, el pronóstico en el mapa y el panel por punto siguen funcionando.',
+  },
+  rayos: {
+    nombre: 'Rayos (GLM de NOAA, armados por este sitio)',
+    falta: 'No se muestran los rayos.',
+    vieja: 'Los rayos no están al día: el trabajo que los arma no corrió hace rato.',
+    sigue: 'El satélite, el pronóstico en el mapa y el panel por punto siguen funcionando.',
   },
   s3: {
     nombre: 'Capas de pronóstico (archivos de Open-Meteo)',
     falta: 'Faltan las capas de pronóstico de esos modelos en el mapa.',
     vieja: 'El mapa muestra la última corrida publicada, que no es reciente.',
-    sigue: 'El satélite y el panel por punto siguen funcionando.',
+    sigue: 'El satélite, los rayos y el panel por punto siguen funcionando.',
   },
   api: {
     nombre: 'Panel por punto (API de Open-Meteo)',
     falta: 'Faltan los números de esos modelos en el panel.',
     vieja: 'El panel muestra la última corrida que sirve la API, que no es reciente.',
-    sigue: 'El satélite y las capas de pronóstico en el mapa siguen funcionando.',
+    sigue: 'El satélite, los rayos y las capas de pronóstico en el mapa siguen funcionando.',
   },
 };
 
 /** Orden en que se muestran las fuentes. */
-export const ORDEN_FUENTES: readonly IdFuente[] = ['mapa-base', 'gibs', 's3', 'api'];
+export const ORDEN_FUENTES: readonly IdFuente[] = ['mapa-base', 'gibs', 'rayos', 's3', 'api'];
 
 /**
  * La corrida es vieja si, desde que se publicó, pasó más de FACTOR_CORRIDA_VIEJA
@@ -67,6 +73,14 @@ export function corridaVieja(ahora: number, publicada: Date | null, intervaloMs:
  */
 export function imagenVieja(ahora: number, ultima: Date | null): boolean {
   return ultima === null || ahora - ultima.getTime() > IMAGEN_VIEJA_MS;
+}
+
+/**
+ * Los rayos están viejos si la última ventana publicada terminó hace más de
+ * RAYOS_VIEJOS_MS, o si no hay ninguna.
+ */
+export function rayosViejos(ahora: number, finUltima: Date | null): boolean {
+  return finUltima === null || ahora - finUltima.getTime() > RAYOS_VIEJOS_MS;
 }
 
 /**

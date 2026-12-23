@@ -176,6 +176,23 @@ legend {
   color: var(--pronostico);
 }
 
+.leyenda-rayos {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  margin-top: 6px;
+  color: var(--suave);
+  font-size: 12px;
+}
+
+.punto-rayo {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1px solid;
+  border-radius: 50%;
+}
+
 .marcas {
   position: relative;
   height: 16px;

@@ -1,3 +1,4 @@
+import { observadoRayos } from './observado-rayos';
 import { pronosticoCape } from './pronostico-cape';
 import { pronosticoNubosidad } from './pronostico-nubosidad';
 import { pronosticoPrecipitacion } from './pronostico-precipitacion';
@@ -23,6 +24,9 @@ export const CAPAS_PRONOSTICO: readonly [CapaPronostico, ...CapaPronostico[]] = 
 /** Probabilidad de lluvia: el mapa la muestra más allá de 5 días, en lugar de la precipitación. */
 export { pronosticoProbabilidad };
 
+/** Rayos observados, encima del satélite. */
+export const CAPA_RAYOS = observadoRayos;
+
 /** Capas del panel, en el orden de sus pestañas: las del mapa y la probabilidad de lluvia. */
 export const CAPAS_PANEL: readonly [CapaPanel, ...CapaPanel[]] = [...CAPAS_PRONOSTICO, pronosticoProbabilidad];
 
@@ -36,4 +40,4 @@ export {
   valorEnPunto,
 } from './om';
 export type { CapaOm, ContornoCelda, EscalaOm, FranjaColor } from './om';
-export type { CapaPanel, CapaPronostico, CapaSatelite } from './tipos';
+export type { CapaPanel, CapaPronostico, CapaRayos, CapaSatelite } from './tipos';

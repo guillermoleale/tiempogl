@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { type BrowserContext, expect, type Page } from '@playwright/test';
 
 // Pasos que cambian entre escritorio y celular. En el celular, los selectores
 // están detrás del botón «Capas», el panel del punto empieza plegado y, abierto,
@@ -96,4 +96,73 @@ export async function zonaDelMapa(page: Page, escritorio: Zona): Promise<Zona> {
   });
   expect(zona.height, 'el mapa tiene lugar a la vista').toBeGreaterThan(100);
   return zona;
+}
+
+const PASO_RAYOS_MS = 10 * 60_000;
+
+/** Inicio de ventana en el formato de los nombres de archivo: 20261223T0940Z. */
+function nombreVentana(t: number): string {
+  const iso = new Date(t).toISOString();
+  return `${iso.slice(0, 4)}${iso.slice(5, 7)}${iso.slice(8, 10)}T${iso.slice(11, 13)}${iso.slice(14, 16)}Z`;
+}
+
+/** Rayos de prueba cerca de Rosario, como [latitud, longitud, segundos, calidad]. */
+export const RAYOS_DE_PRUEBA = [
+  [-32.95, -60.65, 5, 0],
+  [-33.1, -60.8, 120, 0],
+  [-32.8, -60.5, 400, 1],
+] as const;
+
+/**
+ * Sirve rayos de prueba en lugar del bucket de datos, con el mismo formato que
+ * publica el trabajo programado: ventanas de las últimas 3 h, salvo las dos más
+ * recientes, como si el trabajo todavía no las hubiera armado. Devuelve los
+ * inicios de ventana pedidos.
+ */
+export async function servirRayos(contexto: BrowserContext, host: string): Promise<string[]> {
+  const pedidas: string[] = [];
+  await contexto.route(`${host}/**`, async (ruta) => {
+    // Las ventanas se calculan en cada pedido, con la misma hora que usa la página.
+    const ahora = Math.floor(Date.now() / PASO_RAYOS_MS) * PASO_RAYOS_MS;
+    const inicios: number[] = [];
+    for (let t = ahora - 3 * 3_600_000; t <= ahora - 2 * PASO_RAYOS_MS; t += PASO_RAYOS_MS) inicios.push(t);
+    const nombre = /\/rayos\/([^/]+)\.json$/.exec(ruta.request().url())?.[1];
+    if (nombre === 'ultimo') {
+      await ruta.fulfill({
+        json: {
+          fuente: 'NOAA',
+          satelite: 'GOES-19',
+          producto: 'GLM-L2-LCFA',
+          region: { latMin: -57, latMax: -11.5, lonMin: -95, lonMax: -35.5 },
+          pasoMin: 10,
+          archivosEsperados: 30,
+          generado: new Date().toISOString().slice(0, 19) + 'Z',
+          ventanas: inicios.map((t) => ({
+            inicio: new Date(t).toISOString().slice(0, 19) + 'Z',
+            archivos: 30,
+            rayos: RAYOS_DE_PRUEBA.length,
+          })),
+        },
+        headers: { 'access-control-allow-origin': '*' },
+      });
+      return;
+    }
+    const inicio = inicios.find((t) => nombreVentana(t) === nombre);
+    if (inicio === undefined) {
+      await ruta.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } });
+      return;
+    }
+    pedidas.push(new Date(inicio).toISOString());
+    await ruta.fulfill({
+      json: {
+        inicio: new Date(inicio).toISOString().slice(0, 19) + 'Z',
+        fin: new Date(inicio + PASO_RAYOS_MS).toISOString().slice(0, 19) + 'Z',
+        archivos: 30,
+        archivosEsperados: 30,
+        rayos: RAYOS_DE_PRUEBA,
+      },
+      headers: { 'access-control-allow-origin': '*' },
+    });
+  });
+  return pedidas;
 }

@@ -1,7 +1,8 @@
 import { type DominioOpenMeteo, nombreDominio } from '../config';
-import { type CapaPanel, type CapaSatelite, seMuestraPorHora } from '../layers';
+import { type CapaPanel, type CapaRayos, type CapaSatelite, seMuestraPorHora } from '../layers';
 import { horaGibs } from '../sources/gibs';
 import type { ArchivoCorrida } from '../sources/openmeteo';
+import type { VentanaRayos } from '../sources/rayos';
 import type { Paso } from '../timeline/eje';
 import {
   formatearDiaHora,
@@ -33,6 +34,19 @@ export interface VistaPronostico {
   readonly enCurso: Date | null;
 }
 
+/** Rayos del paso observado elegido. */
+export interface VistaRayos {
+  readonly capa: CapaRayos;
+  /** El usuario los dejó prendidos. */
+  readonly activos: boolean;
+  /** Ventana dibujada en el mapa, o null si no hay rayos en pantalla. */
+  readonly ventana: VentanaRayos | null;
+  /** Se está bajando la ventana del paso elegido. */
+  readonly cargando: boolean;
+  /** Por qué no hay rayos para el paso, o null. */
+  readonly aviso: string | null;
+}
+
 export interface VistaEncabezado {
   readonly ahora: Date;
   readonly paso: Paso | null;
@@ -44,6 +58,7 @@ export interface VistaEncabezado {
   readonly pronostico: VistaPronostico;
   /** No se pudo consultar GIBS: el aviso de fuentes dice qué pasó. */
   readonly sateliteCaido: boolean;
+  readonly rayos: VistaRayos;
 }
 
 function horaCompleta(ahora: Date, hora: Date, conDia: boolean): string {
@@ -114,6 +129,43 @@ function filasPronostico(v: VistaEncabezado, paso: Paso, datos: DOMStringMap): N
   return filas;
 }
 
+const enteros = new Intl.NumberFormat('es-AR');
+
+/** Filas de los rayos en un paso observado. Las horas salen de la ventana dibujada, no del paso. */
+function filasRayos(r: VistaRayos, datos: DOMStringMap): Node[] {
+  if (!r.activos) {
+    datos['rayos'] = 'apagados';
+    return [];
+  }
+  const v = r.ventana;
+  if (v !== null) {
+    datos['rayos'] = 'si';
+    datos['rayosInicioUtc'] = horaGibs(v.inicio);
+    datos['rayosCantidad'] = String(v.rayos.length);
+    const cantidad = v.rayos.length === 1 ? '1 rayo' : `${enteros.format(v.rayos.length)} rayos`;
+    const filas: Node[] = [
+      el('div', {
+        clase: 'rayos',
+        texto: `${cantidad} de las ${formatearHora(v.inicio)} a las ${formatearHora(v.fin)} (${formatearHoraUtc(v.inicio).replace(' UTC', '')} a ${formatearHoraUtc(v.fin)})`,
+      }),
+      el('div', { clase: 'fuente', texto: r.capa.fuente }),
+    ];
+    if (v.archivos < v.archivosEsperados) {
+      filas.push(
+        el('div', {
+          clase: 'nota',
+          texto: `El GLM publicó ${String(v.archivos)} de los ${String(v.archivosEsperados)} archivos de esos 10 min: puede haber más rayos.`,
+        }),
+      );
+    }
+    return filas;
+  }
+  datos['rayos'] = r.cargando ? 'cargando' : 'no';
+  if (r.aviso !== null) return [el('div', { clase: 'nota', texto: r.aviso })];
+  if (r.cargando) return [el('div', { clase: 'nota cargando', texto: 'Cargando los rayos…' })];
+  return [];
+}
+
 /** Encabezado de la vista actual: qué se ve, de qué fuente y de qué hora. */
 export function dibujarEncabezado(contenedor: HTMLElement, v: VistaEncabezado): void {
   const filas: Node[] = [];
@@ -127,6 +179,9 @@ export function dibujarEncabezado(contenedor: HTMLElement, v: VistaEncabezado): 
     'data-cargando',
     'data-tramo',
     'data-corrida-en-curso-utc',
+    'data-rayos',
+    'data-rayos-inicio-utc',
+    'data-rayos-cantidad',
   ]) {
     contenedor.removeAttribute(atributo);
   }
@@ -155,6 +210,7 @@ export function dibujarEncabezado(contenedor: HTMLElement, v: VistaEncabezado): 
         }),
       );
     }
+    filas.push(...filasRayos(v.rayos, datos));
   } else if (paso?.tipo === 'pronostico') {
     datos['cargando'] = v.pronostico.cargando ? 'si' : 'no';
     filas.push(...filasPronostico(v, paso, datos));

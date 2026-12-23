@@ -1,13 +1,24 @@
 import type { ModeloPronostico } from '../config';
-import type { CapaPronostico, CapaSatelite } from '../layers';
+import type { CapaPronostico, CapaRayos, CapaSatelite } from '../layers';
 import { el } from './dom';
 
-/** Selector de la capa de satélite. Llama a `alCambiar` con la capa elegida. */
+/** Casilla de los rayos, debajo de las capas de satélite. */
+export interface OpcionRayos {
+  readonly capa: CapaRayos;
+  readonly activos: boolean;
+  readonly alCambiar: (activos: boolean) => void;
+}
+
+/**
+ * Selector de la capa de satélite, con la casilla de los rayos. Llama a
+ * `alCambiar` con la capa elegida.
+ */
 export function dibujarSelector(
   contenedor: HTMLElement,
   capas: readonly CapaSatelite[],
   elegida: CapaSatelite,
   alCambiar: (capa: CapaSatelite) => void,
+  rayos: OpcionRayos,
 ): void {
   const grupo = el('fieldset', {}, [el('legend', { texto: 'Satélite' })]);
   for (const capa of capas) {
@@ -18,6 +29,12 @@ export function dibujarSelector(
     });
     grupo.append(el('label', {}, [opcion, ` ${capa.nombre}`]));
   }
+  const casilla = el('input', { atributos: { type: 'checkbox', name: 'rayos', value: rayos.capa.id } });
+  casilla.checked = rayos.activos;
+  casilla.addEventListener('change', () => {
+    rayos.alCambiar(casilla.checked);
+  });
+  grupo.append(el('label', { clase: 'rayos' }, [casilla, ` ${rayos.capa.nombre}`]));
   contenedor.replaceChildren(grupo);
 }
 

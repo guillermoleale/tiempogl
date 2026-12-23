@@ -9,12 +9,14 @@ import {
   PASO_OBSERVADO_MIN,
   REFRESCO_GIBS_MS,
   REFRESCO_MODELO_MS,
+  REFRESCO_RAYOS_MS,
   REINTENTO_TRAS_ERROR_MS,
   type VariablePanel,
   VENTANA_OBSERVADA_MIN,
 } from './config';
-import { corridaEnCurso, corridaVieja, imagenVieja, type ProblemaFuente } from './estado/fuentes';
+import { corridaEnCurso, corridaVieja, imagenVieja, type ProblemaFuente, rayosViejos } from './estado/fuentes';
 import {
+  CAPA_RAYOS,
   CAPAS_PANEL,
   CAPAS_PRONOSTICO,
   CAPAS_SATELITE,
@@ -31,6 +33,7 @@ import { esperarMapaBase } from './map/mapaBase';
 import { horasParaPrecargar, Precarga } from './map/precarga';
 import { PronosticoEnMapa } from './map/pronostico';
 import { PuntoEnMapa } from './map/punto';
+import { RayosEnMapa } from './map/rayos';
 import { SateliteEnMapa } from './map/satelite';
 import { DatosPunto } from './point/datos';
 import { PanelPunto } from './point/panel';
@@ -42,15 +45,23 @@ import {
   pedirMetadatosCorrida,
   urlArchivo,
 } from './sources/openmeteo';
+import {
+  buscarVentana,
+  finUltimaVentana,
+  type IndiceRayos,
+  pedirIndiceRayos,
+  pedirVentanaRayos,
+  type VentanaRayos,
+} from './sources/rayos';
 import { mensajeError } from './sources/red';
 import { BarraTiempo } from './timeline/control';
 import { armarEje, buscarPasoCercano, type Eje, indiceUltimaImagen, type Paso, type PasoPronostico } from './timeline/eje';
 import { formatearDiaHora, formatearDistancia, formatearFechaUtc, formatearHora } from './timeline/formato';
 import { marcasHorizonte, tramoHorizonte } from './timeline/horizonte';
 import { cerrarCapas, esCelular, prepararCelular } from './ui/celular';
-import { dibujarEncabezado, type PronosticoVisible } from './ui/encabezado';
+import { dibujarEncabezado, type PronosticoVisible, type VistaRayos } from './ui/encabezado';
 import { dibujarEstadoFuentes } from './ui/estado';
-import { dibujarLeyenda, dibujarLeyendaPronostico } from './ui/leyenda';
+import { agregarLeyendaRayos, dibujarLeyenda, dibujarLeyendaPronostico } from './ui/leyenda';
 import { dibujarSelector, dibujarSelectorPronostico } from './ui/selector';
 
 const HORA_MS = 3_600_000;
@@ -118,12 +129,24 @@ class App {
   /** Ya respondió GIBS para la capa actual: recién ahí se puede decir si sus imágenes están viejas. */
   private gibsConsultado = false;
   private estadoProgramado = false;
+  /** Rayos del GLM encima del satélite: el usuario los puede apagar. */
+  private rayosActivos = true;
+  private indiceRayos: IndiceRayos | null = null;
+  private errorRayos: string | null = null;
+  private ultimoPedidoRayos = 0;
+  /** Ventanas de rayos ya bajadas, por hora de inicio. */
+  private readonly ventanasRayos = new Map<number, VentanaRayos>();
+  /** Ventanas que no se pudieron bajar, con el motivo. Se vuelven a probar cuando llega un índice nuevo. */
+  private readonly fallasRayos = new Map<number, string>();
+  /** Inicio de la ventana que se está bajando, o null. */
+  private ventanaPedida: number | null = null;
   private readonly satelite: SateliteEnMapa;
   private readonly pronostico: PronosticoEnMapa;
   /** Horas que siguen a la elegida, bajadas de antemano al caché de la capa. */
   private readonly precarga = new Precarga(precargarCapaOm);
   private readonly barra: BarraTiempo;
   private readonly marca: PuntoEnMapa;
+  private readonly rayos: RayosEnMapa;
   private readonly panel: PanelPunto;
 
   constructor(
@@ -139,6 +162,7 @@ class App {
       this.revisarPrecarga();
     });
     this.marca = new PuntoEnMapa(mapa);
+    this.rayos = new RayosEnMapa(mapa, CAPA_RAYOS);
     this.panel = new PanelPunto(
       ui.panel,
       new DatosPunto(),
@@ -163,7 +187,11 @@ class App {
       this.siguiendoUltima = !this.barra.reproduciendo && i === indiceUltimaImagen(this.eje);
       this.mostrar(i);
     });
-    dibujarSelector(ui.selector, CAPAS_SATELITE, this.capa, (capa) => void this.cambiarCapa(capa));
+    dibujarSelector(ui.selector, CAPAS_SATELITE, this.capa, (capa) => void this.cambiarCapa(capa), {
+      capa: CAPA_RAYOS,
+      activos: this.rayosActivos,
+      alCambiar: (activos) => void this.cambiarRayos(activos),
+    });
     dibujarSelectorPronostico(
       ui.pronostico,
       MODELOS,
@@ -212,6 +240,7 @@ class App {
       this.pedirGibs(),
       ...this.dominiosEnUso().map((d) => this.pedirDominio(d.id)),
       this.pedirEscala(),
+      this.pedirRayos(),
     ]);
     this.reconstruir();
     document.documentElement.dataset['ejeListo'] = 'si';
@@ -229,6 +258,8 @@ class App {
     if (this.errorEscala !== null && ahora - this.ultimoPedidoEscala >= REINTENTO_TRAS_ERROR_MS) {
       pedidos.push(this.pedirEscala());
     }
+    const esperaRayos = this.errorRayos === null ? REFRESCO_RAYOS_MS : REINTENTO_TRAS_ERROR_MS;
+    if (this.rayosActivos && ahora - this.ultimoPedidoRayos >= esperaRayos) pedidos.push(this.pedirRayos());
     await Promise.all(pedidos);
     this.reconstruir();
     this.panel.refrescar();
@@ -259,6 +290,101 @@ class App {
     if (this.modelo !== modelo || this.capaPronostico !== capa) return;
     this.cargandoDominio = false;
     this.reconstruir();
+  }
+
+  private async cambiarRayos(activos: boolean): Promise<void> {
+    this.rayosActivos = activos;
+    this.actualizarRayos();
+    this.dibujar();
+    if (!activos || Date.now() - this.ultimoPedidoRayos < REFRESCO_RAYOS_MS) return;
+    await this.pedirRayos();
+    this.actualizarRayos();
+    this.dibujar();
+  }
+
+  /**
+   * Pide el índice de rayos. Las ventanas ya bajadas que el trabajo volvió a
+   * armar (con más archivos del GLM) o que salieron del índice se descartan.
+   */
+  private async pedirRayos(): Promise<void> {
+    this.ultimoPedidoRayos = Date.now();
+    try {
+      const indice = await pedirIndiceRayos();
+      for (const [t, ventana] of this.ventanasRayos) {
+        const enIndice = buscarVentana(indice, new Date(t));
+        if (enIndice === null || enIndice.archivos !== ventana.archivos) this.ventanasRayos.delete(t);
+      }
+      this.fallasRayos.clear();
+      this.indiceRayos = indice;
+      this.errorRayos = null;
+    } catch (error) {
+      this.errorRayos = mensajeError(error);
+    }
+  }
+
+  /**
+   * Dibuja los rayos del paso elegido: la ventana de 10 min que empieza a la
+   * hora del paso observado. Si todavía no está bajada, la pide y la dibuja al
+   * llegar, siempre que el paso siga siendo el mismo.
+   */
+  private actualizarRayos(): void {
+    const paso = this.eje.pasos[this.indice] ?? null;
+    const indice = this.indiceRayos;
+    if (!this.rayosActivos || paso?.tipo !== 'observado' || indice === null) {
+      this.rayos.mostrar(null);
+      return;
+    }
+    const inicio = paso.hora.getTime();
+    const bajada = this.ventanasRayos.get(inicio);
+    if (bajada !== undefined) {
+      this.rayos.mostrar(bajada);
+      return;
+    }
+    this.rayos.mostrar(null);
+    if (buscarVentana(indice, paso.hora) === null || this.fallasRayos.has(inicio) || this.ventanaPedida === inicio) {
+      return;
+    }
+    this.ventanaPedida = inicio;
+    pedirVentanaRayos(paso.hora)
+      .then(
+        (ventana) => {
+          this.ventanasRayos.set(inicio, ventana);
+        },
+        (error: unknown) => {
+          this.fallasRayos.set(inicio, mensajeError(error));
+        },
+      )
+      .finally(() => {
+        if (this.ventanaPedida === inicio) this.ventanaPedida = null;
+        this.actualizarRayos();
+        this.dibujar();
+      });
+  }
+
+  /** Qué dice el encabezado de los rayos del paso elegido. */
+  private vistaRayos(paso: Paso | null): VistaRayos {
+    const base = { capa: CAPA_RAYOS, activos: this.rayosActivos, ventana: this.rayos.ventanaVisible };
+    const indice = this.indiceRayos;
+    if (!this.rayosActivos || paso?.tipo !== 'observado') return { ...base, cargando: false, aviso: null };
+    if (indice === null) {
+      return {
+        ...base,
+        cargando: this.errorRayos === null,
+        aviso: this.errorRayos === null ? null : `No se pudieron leer los rayos: ${this.errorRayos}.`,
+      };
+    }
+    const falla = this.fallasRayos.get(paso.hora.getTime());
+    if (falla !== undefined) return { ...base, cargando: false, aviso: `No se pudieron leer los rayos de esta hora: ${falla}.` };
+    if (base.ventana === null && buscarVentana(indice, paso.hora) === null) {
+      const fin = finUltimaVentana(indice);
+      const pendiente = fin === null || paso.hora.getTime() >= fin.getTime();
+      return {
+        ...base,
+        cargando: false,
+        aviso: pendiente ? 'Los rayos de esta hora todavía no están publicados.' : 'No hay rayos publicados para esta hora.',
+      };
+    }
+    return { ...base, cargando: base.ventana === null, aviso: null };
   }
 
   private async pedirGibs(): Promise<void> {
@@ -409,6 +535,7 @@ class App {
       this.avisoPronostico = null;
       this.pronostico.mostrar(null);
     }
+    this.actualizarRayos();
     this.dibujar();
     this.revisarPrecarga();
   }
@@ -499,6 +626,23 @@ class App {
       lista.push({ fuente: 'gibs', estado: 'caida', parte: 'escala de colores', detalle: this.errorEscala });
     }
 
+    if (this.rayosActivos && this.errorRayos !== null) {
+      lista.push({ fuente: 'rayos', estado: 'caida', parte: 'índice de rayos', detalle: this.errorRayos });
+    } else if (this.rayosActivos && this.indiceRayos !== null) {
+      const fin = finUltimaVentana(this.indiceRayos);
+      if (rayosViejos(ahora, fin)) {
+        lista.push({
+          fuente: 'rayos',
+          estado: 'vieja',
+          parte: 'rayos del GLM',
+          detalle:
+            fin === null
+              ? 'no hay rayos publicados en las últimas 3 h'
+              : `los últimos publicados son hasta las ${formatearHora(fin)} (${formatearDistancia(new Date(ahora), fin)})`,
+        });
+      }
+    }
+
     for (const dominio of this.dominiosEnUso()) {
       const estado = this.dominios.get(dominio.id);
       if (estado === undefined) continue;
@@ -552,6 +696,7 @@ class App {
     } else {
       const escala = this.capa.escalaGibs === null ? null : (this.escalas.get(this.capa.escalaGibs) ?? null);
       dibujarLeyenda(this.ui.leyenda, this.capa, escala, this.errorEscala);
+      if (this.rayosActivos) agregarLeyendaRayos(this.ui.leyenda, CAPA_RAYOS);
     }
 
     // Corrida más nueva en publicación para el dominio de la capa visible.
@@ -580,6 +725,7 @@ class App {
         enCurso,
       },
       sateliteCaido: this.errorGibs !== null,
+      rayos: this.vistaRayos(paso),
     });
     this.programarEstado();
   }

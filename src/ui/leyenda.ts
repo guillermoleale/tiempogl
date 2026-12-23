@@ -1,4 +1,4 @@
-import type { CapaPanel, CapaSatelite, FranjaColor } from '../layers';
+import type { CapaPanel, CapaRayos, CapaSatelite, FranjaColor } from '../layers';
 import type { EscalaGibs } from '../sources/gibs';
 import { el } from './dom';
 
@@ -96,4 +96,14 @@ export function dibujarLeyendaPronostico(contenedor: HTMLElement, capa: CapaPane
   if (capa.notaLeyenda !== null) filas.push(el('div', { clase: 'nota', texto: capa.notaLeyenda }));
   contenedor.dataset['capa'] = capa.id;
   contenedor.replaceChildren(...filas);
+}
+
+/** Agrega a la leyenda del satélite el punto de los rayos y qué representa. */
+export function agregarLeyendaRayos(contenedor: HTMLElement, capa: CapaRayos): void {
+  const punto = el('span', { clase: 'punto-rayo', atributos: { 'aria-hidden': 'true' } });
+  punto.style.background = capa.color;
+  punto.style.borderColor = capa.borde;
+  contenedor.append(
+    el('div', { clase: 'leyenda-rayos' }, [punto, el('span', { texto: `${capa.nombre}. ${capa.leyenda}` })]),
+  );
 }

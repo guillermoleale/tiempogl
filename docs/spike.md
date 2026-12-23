@@ -245,6 +245,23 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
    - **El caché comparte los bloques en camino.** Si la capa pide un bloque que la precarga está bajando, espera ese mismo pedido. Un pedido se corta solo cuando nadie más lo espera.
    - **Cortar la precarga corta sus pedidos** (`net::ERR_ABORTED`). Un archivo pide todos sus bloques a la vez, así que uno cortado a mitad de camino se vuelve a pedir casi entero.
    - **Medido:** con la hora siguiente ya precargada, pasar a ella tardó de 0,4 a 0,5 s y no pidió nada a S3. Sin precarga tarda de 6 a 8 s con ECMWF. Precargar una hora tarda lo mismo que mostrarla: en 30 s se precargaron unas 4 horas de precipitación, y en 35 s, 2 de temperatura, con la tercera en camino.
+15. **Fase 7: fuentes de las capas extra.** Leído y medido el 23/12, solo con lectura, abriendo un archivo de cada fuente con h5py.
+   - **Rayos: GLM de GOES-19** (`noaa-goes19`, producto `GLM-L2-LCFA`).
+     - Un archivo NetCDF4 cada 20 s, de 270 a 350 KB, publicado unos 20 a 30 s después de terminar. Una ventana de 10 min son 30 archivos y unos 8,4 MB. Sin key, con CORS.
+     - Cada rayo («flash») trae latitud y longitud de su centro, hora del primer y del último evento, energía, área y una marca de calidad. El sensor ve celdas de 8 km en el nadir.
+     - Ventana del 22/12 de 21:00 a 21:10 UTC: 10.802 rayos en todo el disco, 6.661 dentro del dominio del WRF y 1.660 en Argentina. El JSON del dominio del WRF, con latitud y longitud a 4 decimales, pesa 142 KB, y 44 KB comprimido.
+     - Licencia, según el registro de AWS: datos abiertos de NOAA. Pide atribución y no permite presentar un dato modificado como original. El atributo `license` dentro del archivo dice «Access is restricted to approved users only»; vale lo que declara quien los distribuye.
+   - **Tasa de lluvia: `ABI-L2-RRQPEF` de GOES-19.** La última carpeta es del día 306 (02/11/2026) y en el bucket no hay otro producto de lluvia. IMERG, en GIBS, tenía como última hora las 05:30 UTC a las 11:49 UTC: con unas 6 h de demora no entra en la ventana observada de 120 min. **Queda fuera de la Fase 7.**
+   - **WRF del SMN** (`smn-ar-wrf`, `DATA/WRF/DET/AAAA/MM/DD/HH/`).
+     - Corridas de 00, 06, 12 y 18 UTC. El registro de AWS dice solo 00 y 12; la documentación del SMN suma las de 06 y 18 desde junio de 2023. Cada corrida trae 73 archivos horarios (0 a 72 h), 73 de 10 minutos y 3 diarios.
+     - Llegada: de 2 h 25 min a 2 h 45 min después de la hora de corrida, en las seis corridas revisadas del 21 al 23/12. La excepción es la de 06 del 23/12, publicada entre las 06:32 y las 06:47 UTC. No es una copia de la de 00: en Rosario, a las 18 UTC, da 29,5 °C y la de 00, 31,1 °C. Sin explicar.
+     - Grilla Lambert conforme: paralelos estándar en -35°, meridiano central -65°, radio terrestre 6.370.000 m, 999×1249 celdas de 4 km. Cubre de -56,9 a -11,6 de latitud y de -94,3 a -35,7 de longitud. Cada archivo trae `x`, `y` y la latitud y longitud de cada celda.
+     - Un archivo horario pesa de 29 a 35 MB. Cada variable es un solo bloque comprimido: `PP` 1,5 MB y `T2` 2,5 MB. Leyendo por rangos, la lluvia y la temperatura de una hora bajan de 6,5 a 7 MB en 13 o 14 pedidos. Una corrida entera: unos 500 MB en lugar de 2,5 GB.
+     - `PP` es la lluvia de la hora previa, en mm. `T2` se llama «Calibrated 2-m Temperature»: el SMN la calibra con su metodología RAFK. El viento (`magViento10`) también viene calibrado. Valores en float32. No trae CAPE, nubosidad ni ráfagas.
+     - El atributo `initial_condition` dice «GFS-DET», aunque las novedades del SMN dicen que desde el 17/11/2025 parte de sus análisis regionales.
+     - Licencia: CC BY 2.5 AR, según el registro de AWS.
+   - **Dónde publicar lo calculado.** Cloudflare Pages gratis permite 500 compilaciones por mes, y la documentación no aclara si las subidas directas cuentan: con rayos cada 10 min serían unas 4.300. R2 gratis da 10 GB, 1 millón de escrituras y 10 millones de lecturas por mes, sin costo de salida. La dirección `r2.dev` tiene límite de pedidos y es solo para desarrollo, así que va con dominio propio.
+   - **GitHub Actions programado:** como mínimo cada 5 min. Con mucha carga se atrasa y puede saltear corridas; el comienzo de cada hora es el momento más cargado. En un repositorio público se apaga solo tras 60 días sin actividad. En un repositorio público los minutos son gratis.
 
 ## URLs confirmadas
 

@@ -1,9 +1,17 @@
 // Página «Acerca de los datos»: fuentes, licencias y límites del sitio.
 // Lo que dice de cada fuente sale de sus páginas de términos, leídas el 22/12/2026
-// (ver docs/spike.md, punto 13).
+// (ver docs/spike.md, punto 13). La de NOAA, del registro de AWS, el 23/12/2026 (punto 15).
 
 import './acerca.css';
-import { ARCHIVO_LICENCIAS, ESPERA_MAXIMA_MS, FACTOR_CORRIDA_VIEJA, HORIZONTE_CORTO_H, HORIZONTE_MEDIO_H, IMAGEN_VIEJA_MS } from './config';
+import {
+  ARCHIVO_LICENCIAS,
+  ESPERA_MAXIMA_MS,
+  FACTOR_CORRIDA_VIEJA,
+  HORIZONTE_CORTO_H,
+  HORIZONTE_MEDIO_H,
+  IMAGEN_VIEJA_MS,
+  RAYOS_VIEJOS_MS,
+} from './config';
 import { ENLACES } from './sources/atribuciones';
 import { el } from './ui/dom';
 
@@ -33,6 +41,7 @@ const volver = (): HTMLParagraphElement =>
 
 const segundos = String(ESPERA_MAXIMA_MS / 1000);
 const horasImagen = String(IMAGEN_VIEJA_MS / 3_600_000);
+const horasRayos = String(RAYOS_VIEJOS_MS / 3_600_000);
 const factor = new Intl.NumberFormat('es-AR').format(FACTOR_CORRIDA_VIEJA);
 
 raiz.replaceChildren(
@@ -41,7 +50,7 @@ raiz.replaceChildren(
   p(
     'Este sitio no hace pronósticos propios: muestra los datos de las fuentes tal como llegan. ',
     'Cada capa y cada número llevan su fuente, su modelo, la hora de la corrida y la hora de validez. ',
-    'Lo observado (el satélite) y lo pronosticado se distinguen siempre.',
+    'Lo observado (el satélite y los rayos) y lo pronosticado se distinguen siempre.',
   ),
 
   el('h2', { texto: 'Fuentes' }),
@@ -51,6 +60,16 @@ raiz.replaceChildren(
     'servidas por ',
     enlace('GIBS', ENLACES.gibs),
     ' (Global Imagery Browse Services) de la NASA. Llegan con una demora de entre 20 y 60 minutos.',
+  ),
+  el('h3', { texto: 'Rayos: GLM de NOAA' }),
+  p(
+    'Rayos detectados por el GLM (Geostationary Lightning Mapper) del satélite GOES-19, de los ',
+    enlace('datos abiertos de NOAA', ENLACES.noaaGoes),
+    ' en Amazon S3. Un ',
+    enlace('trabajo programado', ENLACES.codigoTrabajos),
+    ' de este sitio los baja cada 10 minutos, se queda con los de la región y los publica por ventanas de 10 minutos. ',
+    'Cada rayo se muestra tal como lo da NOAA, en el centro de sus eventos: no se agrupan ni se filtran. ',
+    'El sensor ve celdas de unos 8 km.',
   ),
   el('h3', { texto: 'Capas de pronóstico: archivos de Open-Meteo' }),
   p(
@@ -97,6 +116,9 @@ raiz.replaceChildren(
       'parte del sistema ESDIS (Earth Science Data and Information System).',
     ],
     [
+      'NOAA: sus datos en Amazon S3 son abiertos y se pueden usar libremente. NOAA pide atribución y que un dato modificado no se presente como original: los rayos del sitio son una selección por región, no el archivo original.',
+    ],
+    [
       'Mapa base: OpenFreeMap © OpenMapTiles. Los datos de OpenStreetMap están disponibles bajo la licencia ',
       enlace('Open Database License (ODbL)', ENLACES.osmCopyright),
       '.',
@@ -127,7 +149,7 @@ raiz.replaceChildren(
   p('Cuando una fuente tiene problemas, un aviso arriba del mapa dice qué falta y qué sigue funcionando:'),
   lista(
     `Sin respuesta: la fuente no respondió en ${segundos} s o respondió con un error. Si falla el mapa base, se sigue con un fondo liso.`,
-    `Datos viejos: no hay corrida nueva hace más de ${factor} veces el intervalo entre corridas del modelo. Para el satélite, la última imagen tiene más de ${horasImagen} h.`,
+    `Datos viejos: no hay corrida nueva hace más de ${factor} veces el intervalo entre corridas del modelo. Para el satélite, la última imagen tiene más de ${horasImagen} h. Para los rayos, los últimos publicados tienen más de ${horasRayos} h.`,
     'Corrida en curso: si Open-Meteo está publicando una corrida más nueva que la del mapa, el encabezado lo dice.',
   ),
 

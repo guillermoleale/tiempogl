@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MetadatosCorrida } from '../sources/openmeteo';
-import { agruparProblemas, corridaEnCurso, corridaVieja, imagenVieja, type ProblemaFuente } from './fuentes';
+import { agruparProblemas, corridaEnCurso, corridaVieja, imagenVieja, type ProblemaFuente, rayosViejos } from './fuentes';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -27,6 +27,14 @@ describe('corridaVieja', () => {
   it('sin hora de publicación o sin intervalo no afirma nada', () => {
     expect(corridaVieja(AHORA, null, 6 * H)).toBe(false);
     expect(corridaVieja(AHORA, new Date(AHORA - 100 * H), null)).toBe(false);
+  });
+});
+
+describe('rayosViejos', () => {
+  it('están viejos si la última ventana terminó hace más de 1 h o si no hay ninguna', () => {
+    expect(rayosViejos(AHORA, new Date(AHORA - H))).toBe(false);
+    expect(rayosViejos(AHORA, new Date(AHORA - H - MIN))).toBe(true);
+    expect(rayosViejos(AHORA, null)).toBe(true);
   });
 });
 
