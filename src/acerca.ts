@@ -102,7 +102,9 @@ raiz.replaceChildren(
       '.',
     ],
     [
-      'Código del sitio: GPL versión 2 o posterior. La librería de capas de Open-Meteo es GPL-2.0. ',
+      'Código del sitio: GPL versión 2 o posterior, publicado en ',
+      enlace('GitHub', ENLACES.codigoFuente),
+      '. La librería de capas de Open-Meteo es GPL-2.0. ',
       'Las demás librerías incluidas (MapLibre, uPlot y las que usan) tienen licencias MIT, BSD, ISC y similares, compatibles con la GPL. ',
       'Sus textos y avisos de copyright están en ',
       enlace(ARCHIVO_LICENCIAS, `${import.meta.env.BASE_URL}${ARCHIVO_LICENCIAS}`),

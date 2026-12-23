@@ -1,6 +1,7 @@
 import { MapLibreMap, setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import urlWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import { ENLACES } from '../sources/atribuciones';
 import { BASEMAP_STYLE_URL } from '../sources/basemap';
 import { CENTRO_INICIAL, ZOOM_INICIAL } from './config';
 
@@ -15,10 +16,13 @@ export function createMap(container: HTMLElement): MapLibreMap {
     style: BASEMAP_STYLE_URL,
     center: [CENTRO_INICIAL.lon, CENTRO_INICIAL.lat],
     zoom: ZOOM_INICIAL,
-    // Siempre a la vista: cada fuente con su enlace, y el enlace a la página de los datos.
+    // Siempre a la vista: cada fuente con su enlace, la página de los datos y el código del sitio.
     attributionControl: {
       compact: false,
-      customAttribution: `<a href="${import.meta.env.BASE_URL}acerca.html">Acerca de los datos</a>`,
+      customAttribution: [
+        `<a href="${import.meta.env.BASE_URL}acerca.html">Acerca de los datos</a>`,
+        `<a href="${ENLACES.codigoFuente}">Código fuente</a>`,
+      ],
     },
   });
 }

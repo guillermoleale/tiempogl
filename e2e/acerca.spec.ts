@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { ENLACES } from '../src/sources/atribuciones';
 import { abrirPanel } from './ayuda';
 
 // Fase 5: atribución visible de cada fuente y página «Acerca de los datos».
@@ -22,6 +23,10 @@ test('la atribución está a la vista y lleva a «Acerca de los datos»', async 
   await expect(page.locator('#encabezado')).toHaveAttribute('data-validez-utc', /Z$/, { timeout: 60_000 });
   await expect(atribucion.locator('a[href="https://open-meteo.com/"]')).toBeVisible();
 
+  // El código del sitio, enlazado en el pie.
+  await expect(atribucion.getByRole('link', { name: 'Código fuente' })).toHaveAttribute('href', ENLACES.codigoFuente);
+  await expect(atribucion.getByRole('link', { name: 'Código fuente' })).toBeVisible();
+
   await atribucion.getByRole('link', { name: 'Acerca de los datos' }).click();
   // Cloudflare Pages redirige acerca.html a /acerca.
   await expect(page).toHaveURL(/\/acerca(\.html)?$/);
@@ -30,6 +35,7 @@ test('la atribución está a la vista y lleva a «Acerca de los datos»', async 
   for (const parte of ['NASA GIBS', 'Open-Meteo', 'OpenFreeMap', 'CC BY 4.0', 'ODbL', 'no comercial', 'Sin cookies']) {
     await expect(texto).toContainText(parte);
   }
+  await expect(texto.locator(`a[href="${ENLACES.codigoFuente}"]`)).toBeVisible();
   expect(await page.evaluate(() => window.crossOriginIsolated), 'la página también va aislada').toBe(true);
   await page.getByRole('link', { name: '← Volver al mapa' }).first().click();
   await expect(page.locator('#mapa')).toBeAttached();

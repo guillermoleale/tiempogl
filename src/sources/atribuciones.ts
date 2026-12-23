@@ -11,6 +11,8 @@ export const ENLACES = {
   openMapTiles: 'https://openmaptiles.org/',
   osmCopyright: 'https://www.openstreetmap.org/copyright',
   libreriaCapas: 'https://github.com/open-meteo/weather-map-layer',
+  /** El código de este sitio, bajo la GPL. */
+  codigoFuente: 'https://github.com/guillermoleale/tiempogl',
 } as const;
 
 /** Atribución de las capas de pronóstico en el mapa. Open-Meteo pide un enlace junto a sus datos. */
