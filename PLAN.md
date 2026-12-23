@@ -264,6 +264,8 @@ Sin interfaz. Páginas HTML mínimas que prueban cada fuente desde el navegador.
 - Revisión de licencias y de límites de uso
 - Prueba de humo con Playwright en el flujo completo
 
+**Criterio de aceptación:** en `https://tiempo.guillermoleale.com`, con COOP y COEP, la suite e2e completa pasa en escritorio y en celular, y en celular ningún panel tapa a otro. El repositorio es público y el pie del sitio enlaza al código.
+
 ### Fase 7 (opcional): backend liviano
 
 Solo si la versión 1 queda corta. Un proceso periódico que genera capas extra:
@@ -349,7 +351,7 @@ CAPE no se verifica, porque no hay medición. Entra como dato de entrada para pr
 
 - **Licencia:** el código del sitio se publica bajo GPL. Se agrega el archivo `LICENSE` desde la Fase 1.
 - **Hosting:** Cloudflare Pages, plan gratuito, conectado al repositorio de GitHub. Las cabeceras COOP y COEP van en un archivo `public/_headers`.
-- **Repositorio:** privado en GitHub hasta el release. Pasa a público en la Fase 6, junto con la publicación del sitio.
+- **Repositorio:** privado en GitHub hasta el release. Pasó a público en la Fase 6, el 22/12/2026, después de revisar el historial.
 
 ### Consecuencias
 
@@ -357,7 +359,8 @@ CAPE no se verifica, porque no hay medición. Entra como dato de entrada para pr
 - El paso a público incluye revisar el historial de commits para que no haya secretos ni datos personales.
 - El pie del sitio enlaza al repositorio a partir del release.
 
-- **Dominio:** el sitio vive dentro de guillermoleale.com. Opción por defecto: subdominio `tiempo.guillermoleale.com` apuntado a Cloudflare Pages con un registro CNAME.
+- **Dominio:** subdominio `tiempo.guillermoleale.com`, apuntado a Cloudflare Pages con un registro CNAME. Decidido en la Fase 6: guillermoleale.com lo sirve GitHub Pages, y una ruta habría necesitado un Worker delante para reenviarla y sumar COOP y COEP.
+- **Nombre visible:** «Mapa del tiempo». Decidido en la Fase 6.
 - **Modelo por defecto:** ECMWF IFS (`ecmwf_ifs`). GFS queda como alternativa en el selector del mapa, con un dominio por variable (`ncep_gfs013` o `ncep_gfs025`). ICON queda fuera del mapa porque la librería 0.3.4 no lee sus archivos de S3; sigue en la comparación del panel numérico.
 - **Modelo propio:** primero la versión 1 según este plan, sin modelar. Después, con los mismos datos, verificación y modelo propio (Fase 8). Variables: temperatura, lluvia, tormentas, viento y ráfagas. Lo observado sale de varias fuentes, no solo de Rosario Aero. Decidido el 22/12/2026: se anota y se sigue con la Fase 4, sin juntar datos antes.
 
@@ -369,10 +372,8 @@ CAPE no se verifica, porque no hay medición. Entra como dato de entrada para pr
 
 ### Abiertas
 
-1. **Subdominio o ruta.** Se confirma en la Fase 6. Hasta entonces se usa la URL de Cloudflare Pages.
-2. **Nombre visible del sitio.**
-3. **Licencia del dato horario del SMN.** La política del SMN dice CC BY 2.5 AR, pero la ficha del dataset no trae licencia. Se confirma al empezar la Fase 8.
-4. **Condiciones de uso de OGIMET y del INA.** Se confirman al empezar la Fase 8.
+1. **Licencia del dato horario del SMN.** La política del SMN dice CC BY 2.5 AR, pero la ficha del dataset no trae licencia. Se confirma al empezar la Fase 8.
+2. **Condiciones de uso de OGIMET y del INA.** Se confirman al empezar la Fase 8.
 
 ## 8. Cómo trabajarlo con Claude Code
 

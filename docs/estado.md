@@ -2,6 +2,46 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 6: publicación · cerrada el 22/12/2026
+
+**Criterio de aceptación cumplido:** en `https://tiempo.guillermoleale.com`, con COOP y COEP, la suite e2e completa pasa en escritorio y en celular, y en celular ningún panel tapa a otro. El repositorio es público y el pie del sitio enlaza al código.
+
+Resultados de las pruebas e2e:
+
+- Contra el dominio, con la versión final (`17ecc8e`): 42 pasaron y 2 se saltearon a propósito.
+- Contra el dominio, con `247e7dd`: 41 pasaron y 1 se salteó a propósito.
+- Local, con `0ab8769`: 42 pasaron y 2 se saltearon a propósito. Las pruebas de celular chico corren solo en el proyecto celular.
+- Una corrida local anterior falló una vez en celular: GIBS devolvió 404 en todos los tiles de su imagen más nueva (23:40 UTC). Repetida, pasó.
+
+Qué se hizo:
+
+- Diseño para celular, hasta 700 px de ancho (`src/style.css`, `src/ui/celular.ts`). Los paneles se apilan en una grilla y ninguno tapa a otro. El encabezado y la atribución quedan siempre a la vista. Los selectores van detrás del botón «Capas». El panel del punto empieza plegado y se abre al elegir un punto. Selectores y panel abierto se turnan: no entran juntos. El aviso de fuentes tiene alto máximo y se desplaza adentro. Botones de 44 px en la barra de tiempo.
+- Probado en Chrome, emulando celulares de 390×844 y de 360×640. No se probó en un teléfono real.
+- El gráfico del panel sigue el ancho del panel al cambiar.
+- Licencias: la compilación genera `licencias-terceros.txt` (`scripts/licencias.ts`, sin dependencias nuevas), con la licencia y el aviso de copyright de cada dependencia de producción. Antes, la compilación borraba esos avisos, que MIT, BSD e ISC piden incluir. Se enlaza desde «Acerca de los datos».
+- Licencias de las 32 dependencias de producción: MIT (14), ISC (8), BSD-3-Clause (3), BSD-2-Clause (2), GPL-2.0-only (2), MIT o Apache-2.0 (1), Unlicense (1) y `@openmeteo/weather-map-layer`, que no la declara en package.json y trae la GPL v2. Todas son compatibles con la GPL v2.
+- Límites de uso, medidos en una visita: carga, 5 horas de pronóstico, cambio de modelo, 3 puntos y 3 pestañas.
+  - API de Open-Meteo: 10 consultas de series (la suma de `X-RateLimit-Cost` dio 10) y 17 lecturas de `meta.json`.
+  - S3: 8 lecturas de metadatos y 52 pedidos a archivos `.om`.
+  - GIBS: 44 tiles al abrir. OpenFreeMap: 16 pedidos al abrir.
+  - Después, 10 min sin tocar nada: solo GIBS (1 lista de horas y 4 tiles). Ninguna fuente se consulta más seguido que su paso.
+- Prueba del flujo completo (`e2e/flujo.spec.ts`): satélite, hora de pronóstico con capa, cambio de modelo, punto, panel, probabilidad y «Acerca», con un control de superposición de paneles. En el celular chico suma el peor caso: una fuente caída y una hora a más de 5 días.
+- Todas las pruebas e2e corren en dos proyectos de Playwright: escritorio y celular (Pixel 7 con 390×844, con el Chrome instalado). Los pasos que cambian entre los dos están en `e2e/ayuda.ts`.
+- Dominio `tiempo.guillermoleale.com`, agregado desde el panel de Cloudflare con la sesión del usuario. Cloudflare creó el registro CNAME `tiempo` hacia `tiempogl.pages.dev` y el certificado en unos minutos. `tiempogl.pages.dev` sigue respondiendo.
+- Revisión del historial antes de abrirlo: 23 commits y 18 corridas de Actions. La token y el ID de cuenta no aparecen; todos los commits usan el correo noreply de GitHub; sin rutas locales, claves de otros servicios, archivos binarios ni borrados. El flujo de publicación corre solo con push y a mano: los pull requests de forks no reciben los secretos.
+- Repositorio público. Enlace «Código fuente» en el pie del mapa y en «Acerca de los datos».
+
+Decisiones tomadas con el usuario:
+
+- Subdominio `tiempo.guillermoleale.com`. Nombre visible: «Mapa del tiempo». PLAN.md corregido.
+- Repositorio público, después de revisar el historial. Quedan a la vista, sin ser secretos, el alcance de la token (este archivo, Fase 1) y el registrador del dominio (PLAN.md).
+
+Para después:
+
+- Celular apaisado: con más de 700 px de ancho usa el diseño de escritorio, que no entra en poco alto. No se probó.
+- Si Open-Meteo cuenta el límite por sitio además de por IP, las 10.000 llamadas por día alcanzan para unas 3.300 visitas que solo abren el mapa (3 consultas de series cada una).
+- `tiempogl.pages.dev` no redirige al dominio.
+
 ## Fase 5: fidelidad y horizonte · cerrada el 22/12/2026
 
 **Criterio de aceptación cumplido:** con una fuente bloqueada a propósito, el sitio sigue funcionando y avisa qué falta.
