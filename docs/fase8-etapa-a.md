@@ -6,9 +6,9 @@ Este informe mide cuánto acierta cada modelo de pronóstico en 7 estaciones del
 
 Según la compuerta de PLAN.md, a la etapa C pasa solo el viento.
 
-- **Viento: pasa en los 7 días.** En los días 1 a 3 pasa la regresión con pesos no negativos: mejora el EMA del mejor modelo solo en un 6,0 a 8,0 % en promedio, y en el peor mes, en un 1,7 a 2,2 %. En los días 4 a 7 pasa el promedio simple: un 5,9 a 9,5 % en promedio y un 0,5 a 1,8 % en el peor mes. En los días 4 a 6 también pasa la regresión, pero queda el método más simple.
-- **Temperatura: no pasa ningún método.** El más cerca es la regresión: mejora el EMA en un 5,7 a 8,3 % en promedio y gana de 24 a 27 de los 31 meses, pero en el peor mes pierde por un 3,0 a 11,1 %.
-- **Lluvia, ráfagas y tormentas: no pasa ningún método.** En casi todos los días, el método más cerca mejora el Brier medio en un 0,9 a 11,1 %, pero pierde algunos meses, a veces por mucho. La excepción son las ráfagas del día 1: ahí la regresión empeora el Brier medio en un 3,8 %. Sin las ventanas `sin_grupo` de las 12 UTC, la lluvia da lo mismo.
+- **Viento: pasa en los 7 días.** En los días 1 a 3 pasa la regresión con pesos no negativos: frente al EMA del mejor modelo solo, su mejora media de los meses es de 6,0 a 8,0 %, y la del peor mes, de 1,7 a 2,2 %. En los días 4 a 7 pasa el promedio simple: mejora media de 5,9 a 9,5 %, y del peor mes, de 0,5 a 1,8 %. En los días 4 a 6 también pasa la regresión, pero queda el método más simple.
+- **Temperatura: no pasa ningún método.** El más cerca es la regresión: su mejora media de los meses es de 5,7 a 8,3 % y gana de 24 a 27 de los 31 meses, pero en el peor mes pierde por 3,0 a 11,1 %.
+- **Lluvia, ráfagas y tormentas: no pasa ningún método.** En casi todos los días, el método más cerca tiene una mejora media de los meses de 0,9 a 11,1 %, pero pierde algunos meses, a veces por mucho. La excepción son las ráfagas del día 1: la mejora media de la regresión es de −3,8 %, por un mes en que pierde por 143,6 %; su Brier medio queda casi igual al del mejor modelo solo. Sin las ventanas `sin_grupo` de las 12 UTC, la lluvia da lo mismo.
 
 Las cifras salen de `resultados/etapa-a/` de `tiempogl-trabajos`, commit `b7afbd1`. Temperatura y viento tienen 31 meses de prueba, de junio de 2024 a diciembre de 2026. Los eventos tienen 29 (28 en ráfagas del día 7), desde agosto de 2024, porque piden al menos 180 días de entrenamiento.
 

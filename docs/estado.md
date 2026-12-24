@@ -24,7 +24,7 @@ Plan aprobado el 23/12: la etapa A más un archivador diario. Las etapas B y C s
 Tres revisiones aparte, cada una hecha por otro agente:
 
 - **Error de cada modelo:** recalculado desde lo crudo con un programa propio. Coinciden las 38 filas de temperatura y viento de los días 1 y 5 de `modelos.csv`. En 200 filas al azar de los pares de temperatura y de viento coinciden la observación y cada modelo.
-- **Métodos, pliegues y compuerta:** programados de nuevo a partir del texto del informe, sin ver el código del estudio. Coinciden los 434 pliegues de temperatura y viento, y las 140 filas de la compuerta recalculadas desde `pliegues.csv`. Esta revisión encontró que una estación sin entrenamiento entraba sin corregir en los promedios y dejaba sin resultado a la regresión. Ahora una estación entra al mes de prueba solo si tiene entrenamiento (`0d6a5a1`).
+- **Métodos, pliegues y compuerta:** programados de nuevo a partir del texto del informe, sin ver el código del estudio. Coinciden los 434 pliegues de temperatura y viento. Los de lluvia, ráfagas y tormentas no se programaron de nuevo: de esas variables se revisó solo la compuerta. La compuerta, recalculada desde `pliegues.csv`, coincide en las 140 filas. Esta revisión encontró que una estación sin entrenamiento entraba sin corregir en los promedios y dejaba sin resultado a la regresión. Ahora una estación entra al mes de prueba solo si tiene entrenamiento (`0d6a5a1`).
 - **Texto contra código:** el borrador del informe, leído contra el código del estudio. Encontró 2 contradicciones y 11 imprecisiones, corregidas antes del cierre.
 
 Pruebas en `tiempogl-trabajos`: 70 con pytest, sin red.
