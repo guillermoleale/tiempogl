@@ -351,21 +351,68 @@ No es una fase: va aparte, como la precarga de las horas siguientes del 22/12/20
 - El peso está en el área que baja cada hora. El archivo del WRF trae toda la grilla del SMN (999 × 1249 celdas), aunque se mire solo Rosario. Medido: la temperatura pesa 1,2 MB por hora. Por cuenta, animar 72 h serían unos 86 MB.
 - Ya medido para los `.om` (`docs/spike.md`, punto 14): la librería pide cada archivo en bloques de 64 KiB, pero la capa no recorta por vista y baja la grilla entera. Una hora pesa de 0,75 MiB (precipitación de GFS) a 4,00 MiB (nubosidad de ECMWF). Por cuenta, 72 h de temperatura de ECMWF serían unos 270 MiB.
 
-**Qué incluye**
+**Paso 1. Animación de las próximas 6 horas**
+
+No necesita los datos por zona: usa solo lo que ya baja la precarga. Empieza después de cerrar la etapa C de la Fase 8 y no se mezcla con ella. Empieza con un plan aprobado y termina con su propio commit, «Animación de las próximas 6 horas de pronóstico». El diff se muestra antes de subirlo a main.
+
+Por qué alcanza con 6 horas: la precarga ya baja las 6 horas siguientes a la elegida, y `e2e/precarga.spec.ts` comprueba que al avanzar no se vuelve a pedir el archivo. El caso más pesado es la temperatura del WRF, con unos 7 MB.
+
+Qué hace:
+
+- **Botón.** En una hora de pronóstico, dice «Reproducir las próximas 6 h». En lo observado sigue diciendo «Reproducir lo observado» y anima como hoy. Desde una hora de pronóstico, ▶ ya no salta a la animación de lo observado.
+- **Cuadros.** Son las horas que elige la precarga para la hora elegida (`horasParaPrecargar` con `HORAS_PRECARGA`), fijadas al apretar ▶: 6 con paso de 1 h, 2 con paso de 3 h y 1 con paso de 6 h. Así respetan el final de la corrida, el corte de 5 días de la lluvia y las horas sin archivo del ensamble. Son todas horas de pronóstico: la animación no cruza «ahora».
+- **Cambio de cuadro.** El cuadro siguiente se carga oculto. La barra, el encabezado y la capa cambian juntos cuando terminó de cargar. Cada cuadro queda a la vista al menos 700 ms, como en lo observado. No se saltea ninguno.
+- **Precarga anclada.** Mientras se reproduce, la tanda de la hora elegida no se corta ni se reinicia. Hoy cada cambio de hora la reinicia: el primer cuadro pediría la hora 7, y los archivos cortados se vuelven a pedir casi enteros. Cada cuadro espera a que la precarga termine su archivo y lo lee del caché.
+- **Fallas.** Si falla la precarga de un cuadro o la capa da error, la animación se pausa y el encabezado lo avisa. El cuadro no se saltea ni se vuelve a pedir.
+- **Pausa.** Pausan ‹ ›, el deslizador, un cambio de modelo, de variable o de satélite, una corrida nueva, o que la hora elegida salga del eje. La opacidad no pausa. El refresco de cada minuto no toca la capa mientras los cuadros sigan valiendo.
+- **Encabezado.** El de cada cuadro es el de hoy: fuente, modelo, corrida, validez y aviso de confianza de esa hora, con la etiqueta «Pronóstico». Todo sale de la URL de la capa que se ve.
+- **Parpadeo.** La capa nueva entra con la transición de opacidad de 300 ms de MapLibre, y por un instante se ve el mapa base (anotado en «Para después» de la precarga, en `docs/estado.md`). En la animación pasaría en cada cuadro. Se confirma en Chrome y, si se ve, esa transición pasa a 0 en `src/map/pronostico.ts`. Eso también cambia el paso a paso a mano.
+
+Decidido el 24/12/2026:
+
+1. **Vuelta.** No incluye la hora elegida: ▶ en H muestra de H+1 a H+6 y vuelve a H+1.
+2. **Menos de 2 cuadros:** con paso de 6 h, al final de la corrida o en el corte de 5 días. El botón queda deshabilitado, con el rótulo «No hay horas para animar en las próximas 6 h». El paso de 6 h aparece solo en las corridas de 00 y 12 UTC de ECMWF, después de las 144 h. Las de 06 y 18 UTC terminan a las 144 h con paso de 3 h (metadatos de las corridas del 24/12/2026).
+3. **Al pausar.** Queda el cuadro que se ve, como en lo observado, y desde ahí vuelve la precarga normal.
+
+Archivos: `src/map/animacion.ts`, nuevo y sin DOM, recibe de afuera la espera de archivos, la capa y el reloj, para probarlo con Vitest. `src/map/precarga.ts` suma `esperar(archivo)`, que avisa cuándo terminó o falló un archivo de la tanda. También cambian `src/app.ts` y `src/timeline/control.ts`. No hay constantes nuevas.
+
+Pruebas:
+
+- Vitest: los cuadros con paso de 1, 3 y 6 h, el cambio de paso a las 90 h, el final de la corrida, el corte de 5 días y el botón deshabilitado. También la animación: espera el archivo y la capa, respeta los 700 ms, vuelve a empezar, se pausa ante una falla y no pide nada fuera de los cuadros.
+- `e2e/animacion-pronostico.spec.ts`, con el WRF de prueba (`servirWrf`) y con la precipitación real de ECMWF. Registra cada cuadro cuando cambia `data-capa-om`, como `e2e/linea-de-tiempo.spec.ts`.
+- `e2e/precarga.spec.ts` y `e2e/pronostico.spec.ts` vuelven a lo observado con «Reproducir lo observado» desde una hora de pronóstico. Pasan a volver con el deslizador.
+
+**Criterio de aceptación del paso 1:**
+
+1. Una prueba e2e, en escritorio y en celular, reproduce en una hora de pronóstico y comprueba tres cosas:
+   - Se recorren las 6 horas, en orden y sin huecos, durante 2 vueltas.
+   - El encabezado de cada cuadro coincide con la validez de la capa y con la hora de la barra.
+   - Ningún archivo se pide dos veces ni fuera de la ventana de la precarga. Todo lo pedido cae entre H y H+6, ningún rango de un `.om` se pide dos veces y la segunda vuelta no pide nada.
+
+   Además, en la última hora de la corrida el botón queda deshabilitado.
+2. Pasan la suite e2e completa, lint, test y build.
+3. Revisión en Chrome, local y en producción, en escritorio (1280×800) y en un marco de 390×844, con ECMWF, GFS y WRF:
+   - Una vuelta con paso de 1 h y otra con paso de 3 h.
+   - El botón deshabilitado.
+   - La nubosidad de ECMWF, la capa más pesada: 7 horas ocupan unos 450 de los 512 bloques del caché. La segunda vuelta no pide nada.
+
+Cierre: `docs/estado.md` actualizado y el commit del paso. La revisión en producción se hace después del despliegue y va en un commit aparte a `docs/estado.md`.
+
+**Qué incluye, después del paso 1**
 
 1. **WRF por bloques.** El trabajo programado de `tiempogl-trabajos` publica cada hora partida en bloques de celdas, por ejemplo de 64 × 64. El navegador baja solo los bloques que tocan la pantalla. Los valores son los mismos del SMN, solo recortados: el trabajo sigue sin corregir ni promediar. La dirección de los bloques vive en `src/sources/trabajos.ts`, como la de hoy.
    - Estimado, sin medir, para una vista regional: unos 35 KB por hora en temperatura y unos 2,5 MB para 72 h. Hay que medirlo.
    - Escrituras en R2: con bloques de 64 × 64, la grilla queda en 16 × 20 = 320 bloques. Como archivos sueltos serían 46.080 por corrida (320 bloques, 2 variables, 72 horas) y unos 5,5 millones por mes con 4 corridas por día. El plan gratis de R2 da 1 millón de escrituras por mes (`docs/spike.md`, punto 15). A resolver en el plan del cambio: bloques más grandes, o un archivo por hora con los bloques comprimidos por separado y un índice, leído por rangos.
 2. **Zoom alejado.** A definir: qué pasa cuando la vista abarca casi todo el país. Si se baja una celda de cada tantas, se toma tal cual, sin promediar: promediar sería suavizar, y CLAUDE.md lo prohíbe. Hoy cada píxel del tile ya toma una sola celda, la que contiene su centro. Definir también qué muestran en ese caso el valor del panel y el contorno de la celda: hoy leen la celda del mapa.
 3. **ECMWF y GFS (`.om`).** Falta confirmarlo en una vista regional: cuánto baja la librería por hora y si lee solo los rangos de la zona que se ve. Decidir según lo medido si hace falta algo más.
-4. **Animación del pronóstico.** Cada cuadro muestra modelo, corrida y validez, como hoy. Decidir cuántas horas anima y si precarga antes de arrancar.
+4. **Animación de más horas.** El paso 1 anima las 6 horas de la precarga. Con los datos por zona, decidir cuántas horas anima y si precarga antes de arrancar. Cada cuadro muestra modelo, corrida y validez, como hoy.
    - Las horas salen del eje, que se lee de los metadatos de cada fuente.
    - Si la animación cruza «ahora», el corte entre observado y pronosticado se sigue viendo.
    - El caché de los `.om` es de 32 MiB (`docs/spike.md`, punto 14): también acota cuántas horas pueden quedar bajadas.
 
 **Descartado:** pedir a la API por punto una grilla de puntos (el plan B de la sección 6). Cada coordenada cuenta para el límite diario, la API mezcla corridas sin avisar (`docs/spike.md`, punto 10) y tiene menos resolución.
 
-**Criterio de aceptación:**
+**Criterio de aceptación de los pasos con datos por zona:**
 
 1. Una prueba compara los bloques publicados contra la grilla original, celda por celda, en cada nivel que se publique. Va en `tiempogl-trabajos`, como `tests/test_wrf_publicado.py`.
 2. Animar 72 h de temperatura del WRF en una vista regional baja menos de un tope medido y anotado.
