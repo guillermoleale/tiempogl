@@ -1,10 +1,10 @@
 // Estado de cada fuente: caída o con datos viejos. Lógica pura, sin DOM ni red;
 // la hora de ahora se pasa como argumento.
 
-import { FACTOR_CORRIDA_VIEJA, IMAGEN_VIEJA_MS, RAYOS_VIEJOS_MS, VERIFICACION_VIEJA_MS } from '../config';
+import { FACTOR_CORRIDA_VIEJA, IMAGEN_VIEJA_MS, PROPIO_VIEJO_MS, RAYOS_VIEJOS_MS, VERIFICACION_VIEJA_MS } from '../config';
 import type { MetadatosCorrida } from '../sources/openmeteo';
 
-export type IdFuente = 'mapa-base' | 'gibs' | 'rayos' | 's3' | 'wrf' | 'api' | 'verificacion';
+export type IdFuente = 'mapa-base' | 'gibs' | 'rayos' | 's3' | 'wrf' | 'api' | 'verificacion' | 'propio';
 
 /** Caída: no respondió o respondió con error. Vieja: responde, pero sin datos nuevos. */
 export type EstadoFuente = 'caida' | 'vieja';
@@ -64,10 +64,16 @@ export const FUENTES: Readonly<
     vieja: 'El error reciente de los modelos no está al día: el trabajo que lo calcula no corrió hace rato.',
     sigue: 'El satélite, los rayos, el pronóstico en el mapa y el panel por punto siguen funcionando.',
   },
+  propio: {
+    nombre: 'Modelo propio (cálculo de este sitio)',
+    falta: 'No se muestra la columna del modelo propio en el viento de Rosario.',
+    vieja: 'El modelo propio no está al día: el trabajo que lo publica no corrió hace rato.',
+    sigue: 'Los modelos de las fuentes, el satélite, los rayos y el pronóstico en el mapa siguen funcionando.',
+  },
 };
 
 /** Orden en que se muestran las fuentes. */
-export const ORDEN_FUENTES: readonly IdFuente[] = ['mapa-base', 'gibs', 'rayos', 's3', 'wrf', 'api', 'verificacion'];
+export const ORDEN_FUENTES: readonly IdFuente[] = ['mapa-base', 'gibs', 'rayos', 's3', 'wrf', 'api', 'verificacion', 'propio'];
 
 /**
  * La corrida es vieja si, desde que se publicó, pasó más de FACTOR_CORRIDA_VIEJA
@@ -98,6 +104,11 @@ export function rayosViejos(ahora: number, finUltima: Date | null): boolean {
 /** La verificación está vieja si el último cálculo tiene más de VERIFICACION_VIEJA_MS. */
 export function verificacionVieja(ahora: number, calculado: Date): boolean {
   return ahora - calculado.getTime() > VERIFICACION_VIEJA_MS;
+}
+
+/** El modelo propio está viejo si la última publicación tiene más de PROPIO_VIEJO_MS. */
+export function propioViejo(ahora: number, publicado: Date): boolean {
+  return ahora - publicado.getTime() > PROPIO_VIEJO_MS;
 }
 
 /**

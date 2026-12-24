@@ -2,9 +2,8 @@
 // problemas se avisan y los textos que la muestran. El cálculo lo hace el trabajo
 // programado (ver sources/verificacion.ts).
 
-import { nombreDominio, REFRESCO_VERIFICACION_MS, REINTENTO_TRAS_ERROR_MS } from '../config';
+import { nombreDominio, REFRESCO_VERIFICACION_MS } from '../config';
 import { type ProblemaFuente, verificacionVieja } from '../estado/fuentes';
-import { mensajeError } from '../sources/red';
 import {
   buscarVentanaVerificacion,
   pedirVerificacion,
@@ -13,13 +12,9 @@ import {
 } from '../sources/verificacion';
 import { formatearDiaHora, formatearDistancia } from '../timeline/formato';
 import { diaDeAnticipacion } from '../timeline/horizonte';
+import { ArchivoDelTrabajo, type EstadoArchivo } from './archivo';
 
-export type EstadoVerificacion =
-  | { readonly estado: 'sin pedir' }
-  | { readonly estado: 'cargando' }
-  /** `falla`: el último pedido falló y se muestra el cálculo anterior. */
-  | { readonly estado: 'listo'; readonly datos: Verificacion; readonly falla: string | null }
-  | { readonly estado: 'error'; readonly error: string };
+export type EstadoVerificacion = EstadoArchivo<Verificacion>;
 
 /** Qué parte de la fuente nombra el aviso de fuentes. */
 const PARTE = 'error reciente de los modelos';
@@ -29,65 +24,14 @@ const PARTE = 'error reciente de los modelos';
  * pide recién cuando alguno lo muestra, y después no más seguido que
  * REFRESCO_VERIFICACION_MS (REINTENTO_TRAS_ERROR_MS si falló).
  */
-export class DatosVerificacion {
-  private actual: EstadoVerificacion = { estado: 'sin pedir' };
-  private ultimoPedido = 0;
-  private pendiente = false;
-  private readonly oyentes: (() => void)[] = [];
-
-  constructor(
-    private readonly bajar: () => Promise<Verificacion> = pedirVerificacion,
-    private readonly reloj: () => number = Date.now,
-  ) {}
-
-  get estado(): EstadoVerificacion {
-    return this.actual;
-  }
-
-  /** La verificación leída, aunque el último pedido haya fallado. */
-  get datos(): Verificacion | null {
-    return this.actual.estado === 'listo' ? this.actual.datos : null;
-  }
-
-  /** Avisa cada vez que termina un pedido, bien o mal. */
-  alCambiar(oyente: () => void): void {
-    this.oyentes.push(oyente);
-  }
-
-  /** Pide el archivo si hace falta. No avisa nada hasta que termina el pedido. */
-  pedir(): void {
-    if (this.pendiente) return;
-    const anterior = this.actual;
-    const ahora = this.reloj();
-    if (anterior.estado !== 'sin pedir') {
-      const fallo = anterior.estado === 'error' || (anterior.estado === 'listo' && anterior.falla !== null);
-      if (ahora - this.ultimoPedido < (fallo ? REINTENTO_TRAS_ERROR_MS : REFRESCO_VERIFICACION_MS)) return;
-    }
-    this.pendiente = true;
-    this.ultimoPedido = ahora;
-    if (anterior.estado === 'sin pedir') this.actual = { estado: 'cargando' };
-    void this.bajar()
-      .then(
-        (datos) => {
-          this.actual = { estado: 'listo', datos, falla: null };
-        },
-        (error: unknown) => {
-          const previo = this.actual;
-          this.actual =
-            previo.estado === 'listo'
-              ? { ...previo, falla: mensajeError(error) }
-              : { estado: 'error', error: mensajeError(error) };
-        },
-      )
-      .finally(() => {
-        this.pendiente = false;
-        for (const oyente of this.oyentes) oyente();
-      });
+export class DatosVerificacion extends ArchivoDelTrabajo<Verificacion> {
+  constructor(bajar: () => Promise<Verificacion> = pedirVerificacion, reloj: () => number = Date.now) {
+    super(bajar, reloj, REFRESCO_VERIFICACION_MS);
   }
 
   /** Para el aviso de fuentes: el archivo no se pudo leer o el cálculo es viejo. */
   problemas(ahora: number): ProblemaFuente[] {
-    const e = this.actual;
+    const e = this.estado;
     if (e.estado === 'error') return [{ fuente: 'verificacion', estado: 'caida', parte: PARTE, detalle: e.error }];
     if (e.estado !== 'listo') return [];
     if (e.falla !== null) {

@@ -327,6 +327,22 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
      - OGIMET tardó cerca de 1 min por mes de una estación, con cortes. Desde la Mac, 1,4 s. Las observaciones del SMN y de OGIMET se bajaron desde la Mac, con el mismo código y las mismas claves de cada archivo.
      - Algunos archivos del SMN se escribieron dos veces, desde GitHub y desde la Mac: el mismo contenido, con otra hora de bajada en los metadatos.
 
+18. **Fase 8, etapa C: qué corrida usa la API para cada modelo de entrada.** Medido el 24/12/2026 con `meta.json`, la API de pronóstico y la de corridas sueltas (`single-runs-api.open-meteo.com`, con `run=`), en Rosario Aero.
+   - El nombre del modelo en la API no siempre es el del dominio de `meta.json`:
+
+     | Modelo en la API | Dominio de `meta.json` | Nota |
+     |---|---|---|
+     | `gfs_global` | `ncep_gfs013` | El viento es igual en las 192 horas comparadas. `ncep_gfs025` no tiene viento. |
+     | `icon_global` | `dwd_icon` | Responde con una redirección 307 a `dwd_icon_global_native`. |
+     | `gem_global` | `cmc_gem_gdps_15km` | `cmc_gem_gdps` quedó en una corrida del 26/05/2026 y no se actualiza. |
+     | `meteofrance_arpege_world` | `meteofrance_arpege_world025` | |
+     | Los demás | Mismo nombre | `ecmwf_ifs025`, `ecmwf_ifs`, `ecmwf_aifs025_single`, `jma_gsm`, `cma_grapes_global`. |
+
+   - Dentro de la última corrida, la API de pronóstico da lo mismo que la corrida suelta en cada paso del modelo. En las horas entre pasos de 3 h difieren de 0,1 a 0,2 km/h, por la interpolación.
+   - La corrida suelta termina justo en `data_end_time` menos `temporal_resolution_seconds`. Después de esa hora, la API sigue con corridas anteriores sin avisarlo. Por eso el trabajo corta cada modelo ahí y no lo completa con otra corrida.
+   - Después de una corrida de las 06 o las 18 UTC, el alcance es corto: ARPEGE llega a +102 h, CMA a +108 o +120 h, ICON a +120 h, JMA a +132 h e IFS a +144 h. El modelo propio llega entonces a unos 5 días.
+   - JMA y CMA aparecen en `meta.json` unas 9,5 h después de su hora de corrida.
+
 ## URLs confirmadas
 
 | Uso | URL |

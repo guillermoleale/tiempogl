@@ -77,6 +77,8 @@ export const DECIMALES_API: Readonly<Record<VariablePanel, number>> = {
   cape: 0,
   wind_gusts_10m: 1,
   temperature_2m: 1,
+  // Viento a 10 m en m/s: dos decimales (visto el 24/12/2026). Solo está en el panel.
+  wind_speed_10m: 2,
 };
 
 /**

@@ -5,6 +5,7 @@ import { pronosticoPrecipitacion } from './pronostico-precipitacion';
 import { pronosticoProbabilidad } from './pronostico-probabilidad';
 import { pronosticoRafagas } from './pronostico-rafagas';
 import { pronosticoTemperatura } from './pronostico-temperatura';
+import { pronosticoViento } from './pronostico-viento';
 import { sateliteGeocolor } from './satelite-geocolor';
 import { sateliteInfrarrojo } from './satelite-infrarrojo';
 import type { CapaPanel, CapaPronostico, CapaSatelite } from './tipos';
@@ -27,8 +28,11 @@ export { pronosticoProbabilidad };
 /** Rayos observados, encima del satélite. */
 export const CAPA_RAYOS = observadoRayos;
 
-/** Capas del panel, en el orden de sus pestañas: las del mapa y la probabilidad de lluvia. */
-export const CAPAS_PANEL: readonly [CapaPanel, ...CapaPanel[]] = [...CAPAS_PRONOSTICO, pronosticoProbabilidad];
+/**
+ * Capas del panel, en el orden de sus pestañas: las del mapa, la probabilidad de
+ * lluvia y el viento, que es solo del panel.
+ */
+export const CAPAS_PANEL: readonly [CapaPanel, ...CapaPanel[]] = [...CAPAS_PRONOSTICO, pronosticoProbabilidad, pronosticoViento];
 
 export {
   atribucionCapa,

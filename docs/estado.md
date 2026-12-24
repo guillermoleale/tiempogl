@@ -2,6 +2,37 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 8, etapa C: modelo propio por punto · cerrada el 24/12/2026
+
+**Criterio de aceptación cumplido:** `tests/test_ajuste.py::test_un_dia_que_deja_de_pasar_la_compuerta_no_se_publica`, en tiempogl-trabajos, corre el ajuste con datos sintéticos en los que un día deja de ganarle al mejor modelo solo en un mes. Ese día queda con `pasa: false` y la publicación no trae sus horas. Del lado del sitio, `e2e/propio.spec.ts` sirve un archivo con los días 4 a 7 fuera de la compuerta pero con horas y valores para los 7 días: el panel muestra solo los días 1 a 3. El sitio decide con la compuerta, no con las horas que trae el archivo.
+
+Plan aprobado el 24/12. Es la única excepción a «no se generan pronósticos» de CLAUDE.md: va rotulado como «Modelo propio (experimental)», al lado de las fuentes y nunca en su lugar, y no es el modelo por defecto.
+
+**Qué calcula.** El viento medio a 10 m (`wind_speed_10m`) en Rosario Aero (SAAR), en km/h, hora por hora, hasta 7 días. Usa la única variable que pasó la compuerta en la etapa A ([`docs/fase8-etapa-a.md`](fase8-etapa-a.md)). Las entradas son 9 modelos globales de Open-Meteo: ECMWF IFS 0,25° y 9 km, ECMWF AIFS, GFS, ICON, GEM, JMA GSM, ARPEGE y CMA GRAPES. UKMO queda afuera: su licencia CC BY-SA pasaría al resultado.
+
+**Método.** En los días 1 a 3, una regresión con pesos no negativos, ajustada con los últimos 90 días de Rosario Aero. En los días 4 a 7, el promedio simple. Entran a cada día los modelos con al menos 90 % de las horas de entrenamiento en las 7 estaciones. «Día N» se cuenta desde la corrida más vieja de las entradas, redondeado hacia arriba. Cada modelo entra solo con su última corrida, cortada donde termina (`data_end_time` menos un paso, de `meta.json`). Si falta una entrada en una hora, esa hora queda sin valor.
+
+### Tramos
+
+- **1. Trabajos** (`4d83b4a` en tiempogl-trabajos):
+  - `estudio/ajuste.py` y `.github/workflows/propio-ajuste.yml`, cada lunes a las 08:30 UTC. Suma al crudo los días nuevos de viento de los pronósticos pasados, rearma los pares, repite la compuerta con el método fijo de cada día en los meses cerrados y rehace el ajuste. Guarda el ajuste en `tiempogl-crudo`, en `propio/viento/`.
+  - `trabajos/propio.py` y `.github/workflows/propio.yml`, a las 04:15, 10:15, 16:15 y 22:15 UTC. Lee `meta.json` de los 9 modelos y hace una sola llamada a la API de pronóstico. Publica `propio/rosario.json` en el bucket `tiempogl`. Cada hora lleva su día, su valor y la corrida y el valor de cada entrada. Un día que no pasa la compuerta no trae horas. Con un ajuste de más de 15 días, no trae ninguna.
+  - Primer ajuste, el 24/12, con entrenamiento del 25/09 al 23/12: los 7 días pasan en los 30 meses, de junio de 2024 a noviembre de 2026. La mejora media contra el mejor modelo solo va del 5,8 % al 9,3 %, según el día. La corrida a mano del flujo semanal en GitHub dio el mismo ajuste: los mismos modelos, pesos, constantes y compuerta.
+- **2. Sitio:**
+  - Pestaña «Viento» en el panel, con ECMWF IFS, GFS e ICON. No está en el mapa. El WRF queda «sin dato»: el trabajo programado copia solo lluvia y temperatura.
+  - Con el punto en Rosario y el viento, la columna «Propio» en la tabla, con su leyenda en el título de la tabla, y una línea punteada en el gráfico. Cada celda dice, al pasar el mouse, el día y las corridas de entrada. Las fuentes del panel suman una línea con la hora de publicación.
+  - Abajo, el bloque «Modelo propio (experimental) · cálculo de este sitio»: la mejora de cada día contra el mejor modelo solo, en promedio y en el peor mes; los modelos y pesos de cada día, plegados; el entrenamiento, la compuerta, la hora del último ajuste, la de publicación y las corridas de entrada. En otro punto, una línea dice que se calcula solo para Rosario Aero.
+  - `src/sources/propio.ts` lee el archivo. La dirección sigue solo en `src/sources/trabajos.ts`. Se pide recién cuando el panel lo muestra, y después cada hora. `src/point/archivo.ts` junta lo que comparten la verificación y el modelo propio.
+  - Aviso de fuentes: suma «Modelo propio (cálculo de este sitio)». Caída si no responde; vieja si la última publicación tiene más de 12 h. Se avisa solo mientras el panel lo muestra.
+  - «Acerca de los datos»: sección «Modelo propio (experimental)», con entradas, método, compuerta, frecuencia y límites. El punto de «Límites» sobre no generar pronósticos nombra la excepción.
+- **3. Pruebas:**
+  - En tiempogl-trabajos: 97 con pytest, sin red. Entre ellas, la de aceptación y la que comprueba que los pesos del ajuste son los de `predecir_continua` de la etapa A.
+  - En el sitio, Vitest: 195 pruebas en 26 archivos. Entre ellas, la lectura del archivo publicado (copiado en `src/sources/propio.ejemplo.json`), las horas que se muestran según la compuerta y el ajuste vigente, los textos y los avisos de caída y de vieja.
+  - `e2e/propio.spec.ts`: la columna aparece en Rosario con el viento y solo en los días que pasan; no aparece con otra variable ni en otro punto; el aviso de fuentes dice «caída» o «vieja» solo mientras se muestra. 6 de 6 en escritorio y celular. «Acerca» suma los textos nuevos.
+  - Suite e2e completa, en escritorio y celular: 79 pasaron y 3 se saltearon a propósito (son solo del celular). Después de acortar el encabezado de la columna y partir la tabla de mejoras, las pruebas del modelo propio, «Acerca», el panel y la verificación pasaron 20 de 20. Con la línea de corridas de entrada, las del modelo propio, 6 de 6. Lint y compilación pasan.
+- **Revisado en Chrome** contra el servidor local, con el archivo real: en escritorio, la tabla con la columna nueva entra en el panel sin desplazarse de costado. Para eso, con la columna del modelo propio, los encabezados de los modelos pueden ir en dos líneas. La línea punteada se distingue de las otras. En un marco de 390×800 la tabla también entra.
+- **Fuentes:** `docs/spike.md`, punto 18: el dominio de `meta.json` de cada modelo de entrada y dónde termina cada corrida.
+
 ## Fase 8, etapa B: verificación en el sitio · cerrada el 24/12/2026
 
 **Criterio de aceptación cumplido:** `tests/test_verificacion_publicada.py`, en tiempogl-trabajos, baja el archivo que lee el panel y recalcula uno de sus valores desde las fuentes: el error de ECMWF IFS a 1 día en 30 días. Para eso pide de nuevo a Open-Meteo los pronósticos pasados y al SMN el dato horario. Lee las fuentes con el código del estudio de la etapa A, no con el del trabajo. Coinciden los casos, el error medio absoluto y el sesgo. Pasó el 24/12, con el cálculo de las 14:25 UTC. `e2e/verificacion.spec.ts` comprueba que el panel y el aviso de confianza muestran los números de ese archivo.

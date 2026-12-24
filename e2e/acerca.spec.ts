@@ -41,6 +41,8 @@ test('la atribución está a la vista y lleva a «Acerca de los datos»', async 
     'CC BY 2.5',
     'Verificación en Rosario Aero',
     'dato horario',
+    'Modelo propio (experimental)',
+    'Compuerta',
     'Open-Meteo',
     'OpenFreeMap',
     'CC BY 4.0',

@@ -41,10 +41,11 @@ describe('dominios del panel', () => {
     expect([...v.keys()]).toEqual(['ecmwf_ifs', 'ecmwf_ifs025_ensemble', 'ncep_gfs013', 'ncep_gfs025', 'dwd_icon']);
     // La probabilidad de lluvia sale solo del ensamble ECMWF: GFS e ICON no la tienen en el panel.
     expect(v.get('ecmwf_ifs025_ensemble')).toEqual(['precipitation_probability']);
-    expect(v.get('ncep_gfs013')).toEqual(['precipitation', 'cloud_cover', 'temperature_2m']);
+    // El viento, solo del panel, va con las demás variables del dominio: en GFS, el de 0,13°.
+    expect(v.get('ncep_gfs013')).toEqual(['precipitation', 'cloud_cover', 'temperature_2m', 'wind_speed_10m']);
     expect(v.get('ncep_gfs025')).toEqual(['cape', 'wind_gusts_10m']);
-    expect(v.get('ecmwf_ifs')).toHaveLength(5);
-    expect(v.get('dwd_icon')).toHaveLength(5);
+    expect(v.get('ecmwf_ifs')).toHaveLength(6);
+    expect(v.get('dwd_icon')).toHaveLength(6);
   });
 });
 

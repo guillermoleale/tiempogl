@@ -10,6 +10,8 @@ import {
   HORIZONTE_CORTO_H,
   HORIZONTE_MEDIO_H,
   IMAGEN_VIEJA_MS,
+  NOMBRE_MODELO_PROPIO,
+  PROPIO_VIEJO_MS,
   RAYOS_VIEJOS_MS,
   VERIFICACION_VIEJA_MS,
 } from './config';
@@ -44,6 +46,7 @@ const segundos = String(ESPERA_MAXIMA_MS / 1000);
 const horasImagen = String(IMAGEN_VIEJA_MS / 3_600_000);
 const horasRayos = String(RAYOS_VIEJOS_MS / 3_600_000);
 const diasVerificacion = String(VERIFICACION_VIEJA_MS / 86_400_000);
+const horasPropio = String(PROPIO_VIEJO_MS / 3_600_000);
 const factor = new Intl.NumberFormat('es-AR').format(FACTOR_CORRIDA_VIEJA);
 
 raiz.replaceChildren(
@@ -131,6 +134,30 @@ raiz.replaceChildren(
     'Límites: es una sola estación y una sola variable. No dice cuánto erra cada modelo en otro lugar, con otra variable ni en una tormenta puntual. En 30 días, unos pocos días raros pesan mucho.',
   ),
 
+  el('h2', { texto: NOMBRE_MODELO_PROPIO }),
+  p(
+    'Con el viento, y solo en Rosario Aero, el panel suma una columna con un cálculo de este sitio. ',
+    'No es un pronóstico de las fuentes: va al lado de ECMWF, GFS e ICON, nunca en su lugar, y no es el modelo por defecto.',
+  ),
+  lista(
+    'Qué calcula: el viento medio a 10 m, en km/h, en la estación Rosario Aero (SAAR), hora por hora, hasta 7 días.',
+    [
+      'Entradas: el viento de 9 modelos globales de la ',
+      enlace('API de Open-Meteo', ENLACES.openMeteo),
+      ' (ECMWF IFS 0,25° y 9 km, ECMWF AIFS, GFS, ICON, GEM, JMA GSM, ARPEGE y CMA GRAPES), cada uno en su última corrida y sin completar con corridas anteriores. ',
+      'Si falta una entrada en una hora, esa hora queda sin valor.',
+    ],
+    'Método: los días 1 a 3 de anticipación son una regresión con pesos no negativos, ajustada con los últimos 90 días de Rosario Aero. Los días 4 a 7 son el promedio simple de los modelos disponibles. «Día N» se cuenta desde la corrida más vieja de las entradas.',
+    'Datos de ajuste: el viento observado de cada hora en Rosario Aero, del dato horario del SMN, y lo que cada modelo daba 1 a 7 días antes, de los pronósticos pasados de Open-Meteo.',
+    'Compuerta: cada día de anticipación se muestra solo si, mes por mes desde junio de 2024, su error medio absoluto le ganó al del mejor modelo solo en todos los meses. Si un día deja de pasar, deja de mostrarse. El panel dice cuánto mejora y su peor mes.',
+    [
+      'Cuándo se calcula: el ',
+      enlace('trabajo programado', ENLACES.codigoTrabajos),
+      ' rehace el ajuste y la compuerta cada lunes, y publica la serie cada 6 h. Con un ajuste de más de 15 días no se muestran valores.',
+    ],
+    'Límites: es una sola estación y una sola variable. No sirve para otro lugar ni dice nada de ráfagas. Es experimental: puede dejar de mostrarse sin aviso previo.',
+  ),
+
   el('h2', { texto: 'Licencias y atribución' }),
   lista(
     [
@@ -159,7 +186,7 @@ raiz.replaceChildren(
     [
       'SMN: el dato horario de las estaciones se publica bajo la licencia ',
       enlace('CC BY 2.5 Argentina', ENLACES.ccBy25Ar),
-      ', según los términos de sus datos abiertos. La verificación usa la temperatura de Rosario Aero sin cambiarla.',
+      ', según los términos de sus datos abiertos. La verificación usa la temperatura de Rosario Aero sin cambiarla; el modelo propio usa su viento para el ajuste.',
     ],
     [
       'NOAA: sus datos en Amazon S3 son abiertos y se pueden usar libremente. NOAA pide atribución y que un dato modificado no se presente como original: los rayos del sitio son una selección por región, no el archivo original.',
@@ -182,11 +209,11 @@ raiz.replaceChildren(
 
   el('h2', { texto: 'Límites' }),
   lista(
-    'El sitio no genera ni corrige pronósticos, y no suaviza, promedia ni mezcla fuentes. Las capas se dibujan celda por celda, sin mezclar celdas vecinas.',
+    `El sitio no genera ni corrige pronósticos, y no suaviza, promedia ni mezcla fuentes. La única excepción es el ${NOMBRE_MODELO_PROPIO.toLowerCase()} de viento en Rosario Aero, rotulado como cálculo de este sitio. Las capas se dibujan celda por celda, sin mezclar celdas vecinas.`,
     `Los cortes del aviso de confianza según el horizonte, en ${String(HORIZONTE_CORTO_H)} h y ${String(HORIZONTE_MEDIO_H / 24)} días, son una regla fija de este sitio, no una medida. Lo medido es el error reciente de la temperatura en Rosario Aero (ver «Verificación en Rosario Aero»).`,
     'Más allá de 5 días, la lluvia se muestra como probabilidad de un ensamble: ECMWF IFS 0,25° para ECMWF y GEFS 0,5° para GFS. El ensamble tiene su propia corrida y puede tener pasos más largos que el modelo: si no tiene una hora, se avisa y no se muestra nada.',
     'En el panel, la probabilidad de lluvia es solo de ECMWF. La API da la de GFS únicamente mezclada con otros modelos, y no se pudo confirmar de qué ensamble sale la de ICON.',
-    'ICON está solo en el panel: la librería del mapa no lee sus archivos. El WRF del SMN está solo en el mapa: la API de Open-Meteo no lo tiene.',
+    'ICON está solo en el panel: la librería del mapa no lee sus archivos. El WRF del SMN está solo en el mapa: la API de Open-Meteo no lo tiene. El viento está solo en el panel.',
     'Cada modelo se muestra hasta donde llega su última corrida. Donde el modelo da un valor cada 3 o 6 h, Open-Meteo completa las horas intermedias.',
     'Las horas se muestran en hora de Argentina. Las corridas se nombran por su hora UTC.',
   ),
@@ -195,7 +222,7 @@ raiz.replaceChildren(
   p('Cuando una fuente tiene problemas, un aviso arriba del mapa dice qué falta y qué sigue funcionando:'),
   lista(
     `Sin respuesta: la fuente no respondió en ${segundos} s o respondió con un error. Si falla el mapa base, se sigue con un fondo liso.`,
-    `Datos viejos: no hay corrida nueva hace más de ${factor} veces el intervalo entre corridas del modelo; en el WRF, desde la última copia del trabajo programado. Para el satélite, la última imagen tiene más de ${horasImagen} h. Para los rayos, los últimos publicados tienen más de ${horasRayos} h. Para la verificación, el último cálculo tiene más de ${diasVerificacion} días.`,
+    `Datos viejos: no hay corrida nueva hace más de ${factor} veces el intervalo entre corridas del modelo; en el WRF, desde la última copia del trabajo programado. Para el satélite, la última imagen tiene más de ${horasImagen} h. Para los rayos, los últimos publicados tienen más de ${horasRayos} h. Para la verificación, el último cálculo tiene más de ${diasVerificacion} días. Para el modelo propio, la última publicación tiene más de ${horasPropio} h.`,
     'Corrida en curso: si Open-Meteo está publicando una corrida más nueva que la del mapa, el encabezado lo dice.',
   ),
 

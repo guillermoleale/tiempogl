@@ -89,7 +89,11 @@ function filasPronostico(v: VistaEncabezado, paso: Paso, datos: DOMStringMap): N
         texto: `Corrida ${formatearDiaHora(archivo.horaCorrida)} (${formatearHoraUtc(archivo.horaCorrida)}) · ${dominio?.proveedor === 'smn' ? 'SMN, copiado por este sitio' : 'Open-Meteo'}`,
       }),
     );
-    const nota = capa.variable === 'precipitation_probability' ? undefined : dominio?.notas?.[capa.variable];
+    // La probabilidad y el viento son solo del panel: los dominios no traen notas para ellos.
+    const nota =
+      capa.variable === 'precipitation_probability' || capa.variable === 'wind_speed_10m'
+        ? undefined
+        : dominio?.notas?.[capa.variable];
     if (nota !== undefined) filas.push(el('div', { clase: 'nota', texto: nota }));
     if (capa.variable === 'precipitation_probability') {
       filas.push(

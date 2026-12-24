@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MODELOS, MODELOS_PANEL } from '../config';
+import { esSinDato, MODELOS, MODELOS_PANEL } from '../config';
 import { urlArchivo } from '../sources/openmeteo';
 import { CAPAS_PANEL, CAPAS_PRONOSTICO } from './index';
 import { leerUrlCapaOm, seMuestraPorHora, urlCapaOm } from './om';
@@ -55,12 +55,27 @@ describe('capas de pronóstico', () => {
     }
   });
 
-  it('la probabilidad de lluvia está en %, no se muestra por hora y va última en el panel', () => {
-    const probabilidad = CAPAS_PANEL.at(-1);
+  it('la probabilidad de lluvia está en %, no se muestra por hora y va después de las capas del mapa', () => {
+    const probabilidad = CAPAS_PANEL.at(-2);
     expect(probabilidad?.variable).toBe('precipitation_probability');
     expect(probabilidad?.escala.unidad).toBe('%');
     expect(seMuestraPorHora('precipitation_probability')).toBe(false);
     expect(CAPAS_PRONOSTICO.map((c) => c.variable)).not.toContain('precipitation_probability');
+  });
+
+  it('el viento va último en el panel, en km/h, y no está en el mapa', () => {
+    const viento = CAPAS_PANEL.at(-1);
+    expect(viento?.variable).toBe('wind_speed_10m');
+    expect(viento?.unidadesDatos).toBe('m/s');
+    expect(viento?.unidades).toBe('km/h');
+    expect(viento?.aUnidadMostrada(3.23)).toBe(12);
+    expect(CAPAS_PRONOSTICO.map((c) => c.variable)).not.toContain('wind_speed_10m');
+    // El viento del panel sale de los mismos dominios que el resto de cada modelo; el de GFS, del de 0,13°.
+    expect(MODELOS_PANEL.map((m) => (esSinDato(m.vientoPanel) ? null : m.vientoPanel.id))).toEqual([
+      'ecmwf_ifs',
+      'ncep_gfs013',
+      'dwd_icon',
+    ]);
   });
 
   it('ECMWF y GFS tienen un ensamble para la probabilidad de lluvia; el WRF llega a 72 h y no lo necesita', () => {

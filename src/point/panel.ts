@@ -5,11 +5,14 @@ import {
   DECIMALES_PUNTO,
   type Dominio,
   esSinDato,
+  ESTACION_PROPIA,
   ESTACION_VERIFICADA,
   MODELOS_PANEL,
   type ModeloPronostico,
+  NOMBRE_MODELO_PROPIO,
   nombreDominio,
   PUNTO_FIJO,
+  VARIABLE_PROPIA,
   VARIABLE_VERIFICADA,
   type VariablePanel,
 } from '../config';
@@ -19,6 +22,7 @@ import { ATRIBUCION_OPEN_METEO, ENLACES } from '../sources/atribuciones';
 import { horaGibs } from '../sources/gibs';
 import type { ArchivoCorrida } from '../sources/openmeteo';
 import { DECIMALES_API, redondearComoApi } from '../sources/puntual';
+import type { HoraPropia, ModeloPropio } from '../sources/propio';
 import { mensajeError } from '../sources/red';
 import {
   buscarVentanaVerificacion,
@@ -30,7 +34,19 @@ import { formatearDiaHora, formatearDistancia, formatearFechaUtc } from '../time
 import { cortesHorizonte, MARCA_TRAMO, ORIGEN_AVISO, ROTULO_TRAMO, type Tramo, tramoHorizonte } from '../timeline/horizonte';
 import { el } from '../ui/dom';
 import type { DatosPunto, SerieConCorrida } from './datos';
-import { GraficoPunto } from './grafico';
+import { GraficoPunto, type SerieGrafico } from './grafico';
+import {
+  type DatosPropio,
+  formatearKmh,
+  formatearMejora,
+  formatearMes,
+  horasPropias,
+  nombreEntrada,
+  nombreMetodo,
+  textoCorridasDeEntrada,
+  textoCorridasDeLaHora,
+  textoPesos,
+} from './propio';
 import {
   type DatosVerificacion,
   formatearEma,
@@ -85,6 +101,15 @@ const COLORES_MODELO: Readonly<Record<string, string>> = {
   icon: '#00b894',
 };
 
+/**
+ * Color del modelo propio: el cuarto de la misma paleta, validado con los tres de
+ * arriba para líneas. Su línea va además punteada, para no depender del color.
+ */
+const COLOR_PROPIO = '#f2a600';
+
+/** Encabezado corto de la columna del modelo propio: el nombre completo va en el título, el gráfico y el bloque de abajo. */
+const ROTULO_COLUMNA_PROPIA = 'Propio';
+
 /** Marcas de la línea «En el mapa» que leen las pruebas. */
 const ATRIBUTOS_EN_MAPA = [
   'data-dominio',
@@ -98,6 +123,23 @@ const ATRIBUTOS_EN_MAPA = [
 
 function colorModelo(modelo: ModeloPronostico): string {
   return COLORES_MODELO[modelo.id] ?? '#52606d';
+}
+
+/**
+ * Celda del modelo propio en la tabla por hora. Sin valor si la hora está fuera de
+ * lo que llega, o si su día de anticipación no pasó la compuerta.
+ */
+function celdaPropia(h: HoraPropia | undefined, iso: string): HTMLTableCellElement {
+  const td = el('td', { clase: 'propio', atributos: { 'data-propio': 'si', 'data-hora-utc': iso } });
+  if (h === undefined) {
+    td.classList.add('fuera');
+    return td;
+  }
+  td.dataset['valor'] = String(h.valor);
+  td.dataset['dia'] = String(h.dia);
+  td.title = textoCorridasDeLaHora(h);
+  td.textContent = formatearKmh(h.valor);
+  return td;
 }
 
 function capaDeVariable(variable: VariablePanel): CapaPanel {
@@ -155,6 +197,7 @@ export class PanelPunto {
   private readonly nodoGrafico = el('div', { clase: 'grafico' });
   private readonly contTabla = el('div', { clase: 'tabla', atributos: { tabindex: '0' } });
   private readonly nodoVerificacion = el('div', { clase: 'verificacion' });
+  private readonly nodoPropio = el('div', { clase: 'propio' });
   private readonly fuentes = el('ul', { clase: 'fuentes' });
   private readonly notas = el('div', { clase: 'notas' });
   private readonly grafico = new GraficoPunto(this.nodoGrafico);
@@ -164,6 +207,8 @@ export class PanelPunto {
     private readonly datos: DatosPunto,
     /** Error reciente de los modelos en Rosario Aero, compartido con el encabezado. */
     private readonly verificacion: DatosVerificacion,
+    /** Modelo propio de viento en Rosario Aero (Fase 8, etapa C). */
+    private readonly propio: DatosPropio,
     private variable: VariablePanel,
     /** Avisa el punto y la celda que hay que marcar en el mapa. */
     private readonly alCambiarMarca: (punto: PuntoElegido, celda: ContornoCelda | null) => void,
@@ -179,12 +224,17 @@ export class PanelPunto {
       this.nodoGrafico,
       this.contTabla,
       this.nodoVerificacion,
+      this.nodoPropio,
       this.fuentes,
       this.notas,
     );
     raiz.replaceChildren(this.cabecera, this.cuerpo);
     verificacion.alCambiar(() => {
       if (!this.plegado) this.dibujarVerificacion();
+    });
+    propio.alCambiar(() => {
+      if (this.usaPropio()) this.dibujar();
+      else this.alCambiarEstado();
     });
     this.alCambiarMarca(this.punto, null);
     this.pedir();
@@ -248,7 +298,10 @@ export class PanelPunto {
   refrescar(): void {
     this.pedir();
     if (comienzoDeHora(Date.now()) !== this.desdeDibujado) this.dibujar();
-    else if (this.usaVerificacion()) this.verificacion.pedir();
+    else {
+      if (this.usaVerificacion()) this.verificacion.pedir();
+      if (this.usaPropio()) this.propio.pedir();
+    }
   }
 
   /** El punto es Rosario, el punto fijo: la verificación se mide en su estación, Rosario Aero. */
@@ -259,6 +312,18 @@ export class PanelPunto {
   /** El panel muestra la verificación: desplegado, con la variable medida y el punto en Rosario. */
   usaVerificacion(): boolean {
     return !this.plegado && this.variable === VARIABLE_VERIFICADA && this.enRosario();
+  }
+
+  /** El panel muestra el modelo propio: desplegado, con el viento y el punto en Rosario. */
+  usaPropio(): boolean {
+    return !this.plegado && this.variable === VARIABLE_PROPIA && this.enRosario();
+  }
+
+  /** Horas del modelo propio que se muestran, o null si el panel no lo muestra o no está leído. */
+  private horasDelPropio(desde: number): Map<number, HoraPropia> | null {
+    if (!this.usaPropio()) return null;
+    const datos = this.propio.datos;
+    return datos === null ? null : horasPropias(datos, desde);
   }
 
   /** Dominios que hacen falta: los de la variable elegida y el de la capa en pantalla. */
@@ -377,11 +442,14 @@ export class PanelPunto {
     const ahora = Date.now();
     this.desdeDibujado = comienzoDeHora(ahora);
     const columnas = this.columnas(this.desdeDibujado, this.limite(ahora));
+    if (this.usaPropio()) this.propio.pedir();
+    const propias = this.horasDelPropio(this.desdeDibujado);
     this.dibujarPestanas();
-    this.dibujarTabla(capa, columnas, ahora);
+    this.dibujarTabla(capa, columnas, ahora, propias);
     this.dibujarVerificacion();
-    this.dibujarGrafico(capa, columnas, ahora);
-    this.dibujarFuentes(columnas);
+    this.dibujarPropio();
+    this.dibujarGrafico(capa, columnas, ahora, propias);
+    this.dibujarFuentes(columnas, propias);
     this.dibujarNotas(capa);
     this.dibujarEnMapa();
     this.marcarHora();
@@ -434,7 +502,12 @@ export class PanelPunto {
     this.pestanas.replaceChildren(...botones);
   }
 
-  private dibujarTabla(capa: CapaPanel, columnas: readonly Columna[], ahora: number): void {
+  private dibujarTabla(
+    capa: CapaPanel,
+    columnas: readonly Columna[],
+    ahora: number,
+    propias: ReadonlyMap<number, HoraPropia> | null,
+  ): void {
     const horas = horasDeLaTabla(columnas.map((c) => c.valores));
     const encabezados = columnas.map((c) => {
       const atributos: Record<string, string> = { scope: 'col' };
@@ -457,7 +530,15 @@ export class PanelPunto {
       }
       return th;
     });
-    const anchoFila = columnas.length + 1;
+    if (propias !== null) {
+      encabezados.push(
+        el('th', { clase: 'propio', atributos: { scope: 'col', 'data-propio': 'si', title: `${NOMBRE_MODELO_PROPIO}: cálculo de este sitio para ${ESTACION_PROPIA}` } }, [
+          el('span', { clase: 'muestra discontinua', atributos: { 'aria-hidden': 'true' } }),
+          ROTULO_COLUMNA_PROPIA,
+        ]),
+      );
+    }
+    const anchoFila = encabezados.length + 1;
     const filas: HTMLTableRowElement[] = [];
     let tramoAnterior: Tramo | null = null;
     for (const hora of horas) {
@@ -487,6 +568,7 @@ export class PanelPunto {
         td.textContent = valor === null ? '–' : formatearValor(capa, valor);
         return td;
       });
+      if (propias !== null) celdas.push(celdaPropia(propias.get(hora), iso));
       filas.push(
         el('tr', { atributos: { 'data-hora-utc': iso } }, [
           el('th', { texto: formatearDiaHora(new Date(hora)), atributos: { scope: 'row' } }),
@@ -509,8 +591,13 @@ export class PanelPunto {
         ]),
       );
     }
-    const tabla = el('table', {}, [
-      el('caption', { texto: `${capa.nombre} (${capa.unidades}) por hora, hora de Argentina` }),
+    const tabla = el('table', propias === null ? {} : { clase: 'con-propio' }, [
+      el('caption', {
+        texto:
+          propias === null
+            ? `${capa.nombre} (${capa.unidades}) por hora, hora de Argentina`
+            : `${capa.nombre} (${capa.unidades}) por hora, hora de Argentina. «${ROTULO_COLUMNA_PROPIA}»: ${NOMBRE_MODELO_PROPIO.toLowerCase()}, cálculo de este sitio.`,
+      }),
       el('thead', {}, [el('tr', {}, [el('th', { texto: 'Hora', atributos: { scope: 'col' } }), ...encabezados])]),
       el('tbody', {}, filas),
     ]);
@@ -655,20 +742,192 @@ export class PanelPunto {
     ];
   }
 
-  private dibujarGrafico(capa: CapaPanel, columnas: readonly Columna[], ahora: number): void {
+  /**
+   * Modelo propio: método, entradas y pesos, entrenamiento, último ajuste y
+   * resultado contra el mejor modelo solo. Solo con el viento; en otro punto, una
+   * línea dice dónde se calcula.
+   */
+  private dibujarPropio(): void {
+    const nodo = this.nodoPropio;
+    for (const atributo of ['data-propio', 'data-publicado-utc', 'data-ajuste-utc']) nodo.removeAttribute(atributo);
+    if (this.variable !== VARIABLE_PROPIA) {
+      nodo.hidden = true;
+      nodo.replaceChildren();
+      return;
+    }
+    nodo.hidden = false;
+    if (!this.enRosario()) {
+      nodo.dataset['propio'] = 'otro-punto';
+      nodo.replaceChildren(
+        el('p', {
+          clase: 'nota',
+          texto: `El modelo propio (experimental) se calcula solo para ${ESTACION_PROPIA}: elegí ${PUNTO_FIJO.nombre} para verlo.`,
+        }),
+      );
+      return;
+    }
+    const titulo = el('div', { clase: 'titulo-chico', texto: `${NOMBRE_MODELO_PROPIO} · cálculo de este sitio` });
+    const estado = this.propio.estado;
+    if (estado.estado === 'sin pedir' || estado.estado === 'cargando') {
+      nodo.dataset['propio'] = 'cargando';
+      nodo.replaceChildren(titulo, el('p', { clase: 'nota', texto: 'Cargando…' }));
+      return;
+    }
+    if (estado.estado === 'error') {
+      nodo.dataset['propio'] = 'error';
+      nodo.replaceChildren(titulo, el('p', { clase: 'aviso', texto: `No se pudo leer el modelo propio: ${estado.error}.` }));
+      return;
+    }
+    const m = estado.datos;
+    nodo.dataset['propio'] = 'si';
+    nodo.dataset['publicadoUtc'] = horaGibs(m.publicado);
+    nodo.dataset['ajusteUtc'] = horaGibs(m.ajuste.calculado);
+    const entradas = new Set(m.ajuste.dias.flatMap((d) => d.modelos));
+    const hijos: Node[] = [
+      titulo,
+      el('p', {
+        clase: 'nota',
+        texto: `Viento medio a 10 m en ${m.estacion.nombre} (${m.estacion.oaci}), calculado por este sitio con ${String(entradas.size)} modelos globales de Open-Meteo. No es un pronóstico de las fuentes ni las reemplaza: va en su propia columna.`,
+      }),
+      this.tablaDiasPropio(m),
+      this.pesosPropio(m),
+      ...this.notasPropio(m),
+    ];
+    if (!m.ajuste.vigente) {
+      hijos.push(el('p', { clase: 'aviso', texto: 'El último ajuste tiene más de 15 días: no se muestran valores.' }));
+    }
+    if (m.sinCorrida.length > 0) {
+      hijos.push(
+        el('p', {
+          clase: 'aviso',
+          texto: `Sin corrida vigente en esta publicación: ${m.sinCorrida.map(nombreEntrada).join(', ')}. Las horas que los usan quedan sin valor.`,
+        }),
+      );
+    }
+    if (estado.falla !== null) {
+      hijos.push(el('p', { clase: 'aviso', texto: `No se pudo actualizar (${estado.falla}): se muestra la publicación anterior.` }));
+    }
+    nodo.replaceChildren(...hijos);
+  }
+
+  /** Método y resultado de la compuerta de cada día de anticipación. */
+  private tablaDiasPropio(m: ModeloPropio): HTMLElement {
+    const filas = m.ajuste.dias.map((d) => {
+      const c = d.compuerta;
+      const resultado =
+        d.pasa && c.mejoraMedia !== null && c.mejoraMinima !== null
+          ? [
+              el('td', {
+                texto: formatearMejora(c.mejoraMedia),
+                atributos: { title: `Le ganó en ${String(c.ganados)} de ${String(c.meses)} meses` },
+              }),
+              el('td', { texto: formatearMejora(c.mejoraMinima) }),
+            ]
+          : [
+              el('td', {
+                clase: 'sin-dato',
+                texto: d.motivo === 'sin datos para ajustar' ? 'Sin datos para ajustar: no se muestra' : 'No pasa: no se muestra',
+                atributos: { colspan: '2' },
+              }),
+            ];
+      return el('tr', { atributos: { 'data-dia': String(d.dia), 'data-pasa': d.pasa ? 'si' : 'no' } }, [
+        el('th', { texto: textoDias(d.dia), atributos: { scope: 'row' } }),
+        el('td', { texto: nombreMetodo(d.metodo) }),
+        ...resultado,
+      ]);
+    });
+    return el('table', {}, [
+      el('caption', { texto: 'Cuánto menos erra que el mejor modelo solo (error medio absoluto), en promedio y en el peor mes' }),
+      el('thead', {}, [
+        el('tr', {}, [
+          el('th', { texto: 'Anticipación', atributos: { scope: 'col' } }),
+          el('th', { texto: 'Método', atributos: { scope: 'col' } }),
+          el('th', { texto: 'Promedio', atributos: { scope: 'col' } }),
+          el('th', { texto: 'Peor mes', atributos: { scope: 'col' } }),
+        ]),
+      ]),
+      el('tbody', {}, filas),
+    ]);
+  }
+
+  /** Modelos de entrada y pesos de cada día, plegados. */
+  private pesosPropio(m: ModeloPropio): HTMLElement {
+    const lineas = m.ajuste.dias.map((d) => {
+      const nombre = textoDias(d.dia);
+      if (!d.pasa) return el('p', { texto: `${nombre}: no se muestra.` });
+      const contra = d.mejorModelo === null ? '' : ` Se compara con ${nombreEntrada(d.mejorModelo)}, el mejor modelo solo de ese día.`;
+      if (d.metodo === 'promedio') {
+        return el('p', {
+          texto: `${nombre} · promedio de ${String(d.modelos.length)} modelos, con el mismo peso: ${d.modelos.map(nombreEntrada).join(', ')}.${contra}`,
+        });
+      }
+      return el('p', { texto: `${nombre} · ${nombreMetodo(d.metodo).toLowerCase()}: ${textoPesos(d)}.${contra}` });
+    });
+    return el('details', {}, [el('summary', { texto: 'Modelos de entrada y pesos de cada día' }), ...lineas]);
+  }
+
+  /** Entrenamiento, compuerta, corridas y fuentes del modelo propio. */
+  private notasPropio(m: ModeloPropio): HTMLElement[] {
+    const { entrenamiento } = m.ajuste;
+    const meses = m.ajuste.dias.map((d) => d.compuerta).filter((c) => c.desde !== null && c.hasta !== null);
+    const desde = meses.map((c) => c.desde ?? '').sort()[0];
+    const hasta = meses.map((c) => c.hasta ?? '').sort().at(-1);
+    const licencia = el('a', { texto: 'CC BY 2.5 AR', atributos: { href: ENLACES.ccBy25Ar } });
+    const notas = [
+      el('p', { clase: 'nota' }, [
+        `Entrenamiento: del ${formatearFecha(entrenamiento.desde)} al ${formatearFecha(entrenamiento.hasta)} (${String(entrenamiento.dias)} días). `,
+        `Los modelos de cada día se eligen con las ${String(entrenamiento.estaciones)} estaciones de la región y los pesos se ajustan con ${m.estacion.nombre}, contra el viento de cada hora del dato horario del SMN (`,
+        licencia,
+        ').',
+      ]),
+    ];
+    if (desde !== undefined && hasta !== undefined) {
+      notas.push(
+        el('p', {
+          clase: 'nota',
+          texto: `Compuerta: de ${formatearMes(desde)} a ${formatearMes(hasta)}, el método de cada día tiene que errar menos que el mejor modelo solo en todos los meses. Si un día deja de pasar, no se muestra. Se rehace cada semana; último ajuste: ${formatearDiaHora(m.ajuste.calculado)}.`,
+        }),
+      );
+    }
+    notas.push(
+      el('p', {
+        clase: 'nota',
+        texto: `Cada modelo entra solo con su última corrida, hasta donde llega; si falta uno, esa hora queda sin valor. Día N: ⌈(hora − corrida más vieja de las entradas) / 24 h⌉. Publicado: ${formatearDiaHora(m.publicado)}, hora de Argentina.`,
+      }),
+      el('p', { clase: 'nota corridas-propio', texto: textoCorridasDeEntrada(m) }),
+    );
+    return notas;
+  }
+
+  private dibujarGrafico(
+    capa: CapaPanel,
+    columnas: readonly Columna[],
+    ahora: number,
+    propias: ReadonlyMap<number, HoraPropia> | null,
+  ): void {
     const conDatos = columnas.filter((c) => c.dominio !== null);
     const horas = horasDeLaTabla(conDatos.map((c) => c.valores));
     const variable = capa.variable;
+    const series: SerieGrafico[] = conDatos.map((c) => ({
+      nombre: c.dominio?.nombre ?? c.modelo.nombre,
+      color: colorModelo(c.modelo),
+      valores: horas.map((h) => {
+        const v = c.valores.get(h);
+        return v === undefined || v === null ? null : capa.aUnidadMostrada(v);
+      }),
+    }));
+    if (propias !== null) {
+      // Ya en km/h: el archivo del modelo propio no pasa por la unidad de la API.
+      series.push({
+        nombre: NOMBRE_MODELO_PROPIO,
+        color: COLOR_PROPIO,
+        valores: horas.map((h) => propias.get(h)?.valor ?? null),
+        discontinua: true,
+      });
+    }
     this.grafico.dibujar({
       horas,
-      series: conDatos.map((c) => ({
-        nombre: c.dominio?.nombre ?? c.modelo.nombre,
-        color: colorModelo(c.modelo),
-        valores: horas.map((h) => {
-          const v = c.valores.get(h);
-          return v === undefined || v === null ? null : capa.aUnidadMostrada(v);
-        }),
-      })),
+      series,
       escalonado: variable === 'precipitation',
       rango: variable === 'cloud_cover' || variable === 'precipitation_probability' ? [0, 100] : null,
       piso: variable === 'precipitation' || variable === 'cape' || variable === 'wind_gusts_10m' ? 0 : null,
@@ -680,7 +939,7 @@ export class PanelPunto {
     });
   }
 
-  private dibujarFuentes(columnas: readonly Columna[]): void {
+  private dibujarFuentes(columnas: readonly Columna[], propias: ReadonlyMap<number, HoraPropia> | null): void {
     const items = columnas.map((c) => {
       const li = el('li', {}, [muestra(c.modelo)]);
       if (c.dominio === null) {
@@ -709,6 +968,18 @@ export class PanelPunto {
       }
       return li;
     });
+    const datos = this.propio.datos;
+    if (propias !== null && datos !== null) {
+      const li = el('li', { atributos: { 'data-propio': 'si' } }, [
+        el('span', { clase: 'muestra discontinua', atributos: { 'aria-hidden': 'true' } }),
+      ]);
+      const horas = [...propias.keys()];
+      const hasta = horas.length > 0 ? ` · hasta ${formatearDiaHora(new Date(Math.max(...horas)))}` : ' · sin horas para mostrar';
+      li.append(
+        `${NOMBRE_MODELO_PROPIO} · cálculo de este sitio con ${String(datos.corridas.length)} modelos de Open-Meteo · publicado ${formatearDiaHora(datos.publicado)}${hasta} · ${datos.estacion.nombre} (${datos.estacion.oaci})`,
+      );
+      items.push(li);
+    }
     this.fuentes.replaceChildren(...items);
   }
 

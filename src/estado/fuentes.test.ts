@@ -8,6 +8,7 @@ import {
   imagenVieja,
   ORDEN_FUENTES,
   type ProblemaFuente,
+  propioViejo,
   rayosViejos,
   verificacionVieja,
 } from './fuentes';
@@ -61,6 +62,13 @@ describe('verificacionVieja', () => {
   it('está vieja si el último cálculo tiene más de 2 días', () => {
     expect(verificacionVieja(AHORA, new Date(AHORA - 48 * H))).toBe(false);
     expect(verificacionVieja(AHORA, new Date(AHORA - 48 * H - MIN))).toBe(true);
+  });
+});
+
+describe('propioViejo', () => {
+  it('está vieja si la última publicación tiene más de 12 h', () => {
+    expect(propioViejo(AHORA, new Date(AHORA - 12 * H))).toBe(false);
+    expect(propioViejo(AHORA, new Date(AHORA - 12 * H - MIN))).toBe(true);
   });
 });
 

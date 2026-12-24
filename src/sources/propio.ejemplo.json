@@ -1,0 +1,356 @@
+{
+ "version": 1,
+ "publicado": "2026-12-24T16:40:36Z",
+ "estacion": {
+  "oaci": "SAAR",
+  "omm": 87480,
+  "nombre": "Rosario Aero",
+  "lat": -32.9,
+  "lon": -60.7667,
+  "alturaM": 25
+ },
+ "variable": "wind_speed_10m",
+ "unidades": "km/h",
+ "ajuste": {
+  "version": 1,
+  "calculado": "2026-12-24T16:39:33Z",
+  "estacion": "SAAR",
+  "variable": "wind_speed_10m",
+  "entrenamiento": {
+   "desde": "2026-09-25",
+   "hasta": "2026-12-23",
+   "dias": 90,
+   "estaciones": 7,
+   "cobertura": 0.9
+  },
+  "dias": [
+   {
+    "dia": 1,
+    "metodo": "regresion",
+    "modelos": [
+     "ecmwf_ifs025",
+     "ecmwf_ifs",
+     "ecmwf_aifs025_single",
+     "gfs_global",
+     "icon_global",
+     "gem_global",
+     "jma_gsm",
+     "meteofrance_arpege_world",
+     "cma_grapes_global"
+    ],
+    "constante": -0.8614,
+    "pesos": {
+     "ecmwf_ifs025": 0.064422,
+     "ecmwf_ifs": 0.155295,
+     "ecmwf_aifs025_single": 0.128581,
+     "gfs_global": 0.190672,
+     "icon_global": 0.39458,
+     "gem_global": 0.052408,
+     "jma_gsm": 0.094431,
+     "meteofrance_arpege_world": 0.090839,
+     "cma_grapes_global": 0.0
+    },
+    "mejorModelo": "icon_global",
+    "filas": 2136,
+    "pasa": true,
+    "motivo": null,
+    "compuerta": {
+     "pasa": true,
+     "meses": 30,
+     "ganados": 30,
+     "mejoraMedia": 0.0589,
+     "mejoraMinima": 0.0215,
+     "desde": "2024-06",
+     "hasta": "2026-11"
+    }
+   },
+   {
+    "dia": 2,
+    "metodo": "regresion",
+    "modelos": [
+     "ecmwf_ifs025",
+     "ecmwf_ifs",
+     "ecmwf_aifs025_single",
+     "gfs_global",
+     "icon_global",
+     "gem_global",
+     "jma_gsm",
+     "meteofrance_arpege_world",
+     "cma_grapes_global"
+    ],
+    "constante": -0.3887,
+    "pesos": {
+     "ecmwf_ifs025": 0.068902,
+     "ecmwf_ifs": 0.0,
+     "ecmwf_aifs025_single": 0.346357,
+     "gfs_global": 0.168175,
+     "icon_global": 0.288155,
+     "gem_global": 0.01303,
+     "jma_gsm": 0.083773,
+     "meteofrance_arpege_world": 0.127433,
+     "cma_grapes_global": 0.03611
+    },
+    "mejorModelo": "icon_global",
+    "filas": 2079,
+    "pasa": true,
+    "motivo": null,
+    "compuerta": {
+     "pasa": true,
+     "meses": 30,
+     "ganados": 30,
+     "mejoraMedia": 0.0678,
+     "mejoraMinima": 0.0206,
+     "desde": "2024-06",
+     "hasta": "2026-11"
+    }
+   },
+   {
+    "dia": 3,
+    "metodo": "regresion",
+    "modelos": [
+     "ecmwf_ifs025",
+     "ecmwf_ifs",
+     "ecmwf_aifs025_single",
+     "gfs_global",
+     "icon_global",
+     "gem_global",
+     "jma_gsm",
+     "meteofrance_arpege_world",
+     "cma_grapes_global"
+    ],
+    "constante": -0.2021,
+    "pesos": {
+     "ecmwf_ifs025": 0.005576,
+     "ecmwf_ifs": 0.061136,
+     "ecmwf_aifs025_single": 0.391175,
+     "gfs_global": 0.127777,
+     "icon_global": 0.278804,
+     "gem_global": 0.102176,
+     "jma_gsm": 0.049427,
+     "meteofrance_arpege_world": 0.086101,
+     "cma_grapes_global": 0.006132
+    },
+    "mejorModelo": "icon_global",
+    "filas": 2055,
+    "pasa": true,
+    "motivo": null,
+    "compuerta": {
+     "pasa": true,
+     "meses": 30,
+     "ganados": 30,
+     "mejoraMedia": 0.0799,
+     "mejoraMinima": 0.0165,
+     "desde": "2024-06",
+     "hasta": "2026-11"
+    }
+   },
+   {
+    "dia": 4,
+    "metodo": "promedio",
+    "modelos": [
+     "ecmwf_ifs025",
+     "ecmwf_ifs",
+     "ecmwf_aifs025_single",
+     "gfs_global",
+     "icon_global",
+     "gem_global",
+     "jma_gsm",
+     "cma_grapes_global"
+    ],
+    "constante": 0.0,
+    "pesos": {
+     "ecmwf_ifs025": 0.125,
+     "ecmwf_ifs": 0.125,
+     "ecmwf_aifs025_single": 0.125,
+     "gfs_global": 0.125,
+     "icon_global": 0.125,
+     "gem_global": 0.125,
+     "jma_gsm": 0.125,
+     "cma_grapes_global": 0.125
+    },
+    "mejorModelo": "ecmwf_aifs025_single",
+    "filas": 2031,
+    "pasa": true,
+    "motivo": null,
+    "compuerta": {
+     "pasa": true,
+     "meses": 30,
+     "ganados": 30,
+     "mejoraMedia": 0.0583,
+     "mejoraMinima": 0.005,
+     "desde": "2024-06",
+     "hasta": "2026-11"
+    }
+   },
+   {
+    "dia": 5,
+    "metodo": "promedio",
+    "modelos": [
+     "ecmwf_ifs025",
+     "ecmwf_ifs",
+     "ecmwf_aifs025_single",
+     "gfs_global",
+     "icon_global",
+     "gem_global",
+     "jma_gsm"
+    ],
+    "constante": 0.0,
+    "pesos": {
+     "ecmwf_ifs025": 0.142857,
+     "ecmwf_ifs": 0.142857,
+     "ecmwf_aifs025_single": 0.142857,
+     "gfs_global": 0.142857,
+     "icon_global": 0.142857,
+     "gem_global": 0.142857,
+     "jma_gsm": 0.142857
+    },
+    "mejorModelo": "ecmwf_aifs025_single",
+    "filas": 2159,
+    "pasa": true,
+    "motivo": null,
+    "compuerta": {
+     "pasa": true,
+     "meses": 30,
+     "ganados": 30,
+     "mejoraMedia": 0.0735,
+     "mejoraMinima": 0.007,
+     "desde": "2024-06",
+     "hasta": "2026-11"
+    }
+   },
+   {
+    "dia": 6,
+    "metodo": "promedio",
+    "modelos": [
+     "ecmwf_ifs025",
+     "ecmwf_ifs",
+     "ecmwf_aifs025_single",
+     "gfs_global",
+     "icon_global",
+     "gem_global",
+     "jma_gsm"
+    ],
+    "constante": 0.0,
+    "pesos": {
+     "ecmwf_ifs025": 0.142857,
+     "ecmwf_ifs": 0.142857,
+     "ecmwf_aifs025_single": 0.142857,
+     "gfs_global": 0.142857,
+     "icon_global": 0.142857,
+     "gem_global": 0.142857,
+     "jma_gsm": 0.142857
+    },
+    "mejorModelo": "ecmwf_aifs025_single",
+    "filas": 2159,
+    "pasa": true,
+    "motivo": null,
+    "compuerta": {
+     "pasa": true,
+     "meses": 30,
+     "ganados": 30,
+     "mejoraMedia": 0.0933,
+     "mejoraMinima": 0.0182,
+     "desde": "2024-06",
+     "hasta": "2026-11"
+    }
+   },
+   {
+    "dia": 7,
+    "metodo": "promedio",
+    "modelos": [
+     "ecmwf_ifs025",
+     "ecmwf_ifs",
+     "ecmwf_aifs025_single",
+     "gfs_global",
+     "gem_global",
+     "jma_gsm"
+    ],
+    "constante": 0.0,
+    "pesos": {
+     "ecmwf_ifs025": 0.166667,
+     "ecmwf_ifs": 0.166667,
+     "ecmwf_aifs025_single": 0.166667,
+     "gfs_global": 0.166667,
+     "gem_global": 0.166667,
+     "jma_gsm": 0.166667
+    },
+    "mejorModelo": "ecmwf_aifs025_single",
+    "filas": 2159,
+    "pasa": true,
+    "motivo": null,
+    "compuerta": {
+     "pasa": true,
+     "meses": 30,
+     "ganados": 30,
+     "mejoraMedia": 0.0888,
+     "mejoraMinima": 0.0054,
+     "desde": "2024-06",
+     "hasta": "2026-11"
+    }
+   }
+  ],
+  "vigente": true
+ },
+ "corridas": [
+  {
+   "modelo": "cma_grapes_global",
+   "inicio": "2026-12-24T06:00:00Z",
+   "fin": "2026-12-28T18:00:00Z"
+  },
+  {
+   "modelo": "ecmwf_aifs025_single",
+   "inicio": "2026-12-24T06:00:00Z",
+   "fin": "2027-01-08T06:00:00Z"
+  },
+  {
+   "modelo": "ecmwf_ifs",
+   "inicio": "2026-12-24T06:00:00Z",
+   "fin": "2026-12-30T06:00:00Z"
+  },
+  {
+   "modelo": "ecmwf_ifs025",
+   "inicio": "2026-12-24T06:00:00Z",
+   "fin": "2026-12-30T06:00:00Z"
+  },
+  {
+   "modelo": "gem_global",
+   "inicio": "2026-12-24T00:00:00Z",
+   "fin": "2027-01-03T00:00:00Z"
+  },
+  {
+   "modelo": "gfs_global",
+   "inicio": "2026-12-24T06:00:00Z",
+   "fin": "2027-01-09T06:00:00Z"
+  },
+  {
+   "modelo": "icon_global",
+   "inicio": "2026-12-24T06:00:00Z",
+   "fin": "2026-12-29T06:00:00Z"
+  },
+  {
+   "modelo": "jma_gsm",
+   "inicio": "2026-12-24T06:00:00Z",
+   "fin": "2026-12-29T18:00:00Z"
+  },
+  {
+   "modelo": "meteofrance_arpege_world",
+   "inicio": "2026-12-24T06:00:00Z",
+   "fin": "2026-12-28T12:00:00Z"
+  }
+ ],
+ "sinCorrida": [],
+ "horas": [
+  {"hora":"2026-12-24T16:00:00Z","dia":1,"valor":21.3,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":14.8},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":15.9},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":13.9},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":15.3},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":26.5},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":22.0},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":9.2},{"modelo":"meteofrance_arpege_world","corrida":"2026-12-24T06:00:00Z","valor":17.2},{"modelo":"cma_grapes_global","corrida":"2026-12-24T06:00:00Z","valor":15.1}]},
+  {"hora":"2026-12-24T17:00:00Z","dia":1,"valor":21.3,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":15.6},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":17.6},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":14.2},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":17.1},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":25.0},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":22.0},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":9.2},{"modelo":"meteofrance_arpege_world","corrida":"2026-12-24T06:00:00Z","valor":16.5},{"modelo":"cma_grapes_global","corrida":"2026-12-24T06:00:00Z","valor":18.4}]},
+  {"hora":"2026-12-25T01:00:00Z","dia":2,"valor":9.7,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":11.6},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":10.6},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":9.0},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":9.6},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":7.8},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":10.8},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":6.3},{"modelo":"meteofrance_arpege_world","corrida":"2026-12-24T06:00:00Z","valor":8.6},{"modelo":"cma_grapes_global","corrida":"2026-12-24T06:00:00Z","valor":16.1}]},
+  {"hora":"2026-12-25T02:00:00Z","dia":2,"valor":9.4,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":11.5},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":8.4},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":8.7},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":10.0},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":6.9},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":8.3},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":5.3},{"modelo":"meteofrance_arpege_world","corrida":"2026-12-24T06:00:00Z","valor":9.2},{"modelo":"cma_grapes_global","corrida":"2026-12-24T06:00:00Z","valor":15.6}]},
+  {"hora":"2026-12-26T01:00:00Z","dia":3,"valor":12.4,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":12.8},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":17.9},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":11.1},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":14.4},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":7.6},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":21.6},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":11.4},{"modelo":"meteofrance_arpege_world","corrida":"2026-12-24T06:00:00Z","valor":2.6},{"modelo":"cma_grapes_global","corrida":"2026-12-24T06:00:00Z","valor":21.7}]},
+  {"hora":"2026-12-26T02:00:00Z","dia":3,"valor":17.8,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":16.2},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":16.8},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":12.4},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":36.6},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":13.2},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":27.4},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":10.5},{"modelo":"meteofrance_arpege_world","corrida":"2026-12-24T06:00:00Z","valor":2.9},{"modelo":"cma_grapes_global","corrida":"2026-12-24T06:00:00Z","valor":20.9}]},
+  {"hora":"2026-12-27T01:00:00Z","dia":4,"valor":7.7,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":8.7},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":7.5},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":9.2},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":8.6},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":8.9},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":2.5},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":6.6},{"modelo":"cma_grapes_global","corrida":"2026-12-24T06:00:00Z","valor":9.7}]},
+  {"hora":"2026-12-27T02:00:00Z","dia":4,"valor":6.9,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":7.4},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":6.6},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":8.4},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":7.2},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":8.4},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":1.8},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":5.6},{"modelo":"cma_grapes_global","corrida":"2026-12-24T06:00:00Z","valor":9.4}]},
+  {"hora":"2026-12-28T01:00:00Z","dia":5,"valor":9.6,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":8.9},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":7.1},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":7.9},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":13.2},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":9.7},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":13.0},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":7.6}]},
+  {"hora":"2026-12-28T02:00:00Z","dia":5,"valor":9.8,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":8.9},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":8.4},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":7.9},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":13.2},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":10.4},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":12.6},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":7.3}]},
+  {"hora":"2026-12-29T01:00:00Z","dia":6,"valor":9.0,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":6.1},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":6.8},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":7.9},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":12.5},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":7.4},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":15.1},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":6.9}]},
+  {"hora":"2026-12-29T02:00:00Z","dia":6,"valor":8.7,"entradas":[{"modelo":"ecmwf_ifs025","corrida":"2026-12-24T06:00:00Z","valor":6.2},{"modelo":"ecmwf_ifs","corrida":"2026-12-24T06:00:00Z","valor":6.5},{"modelo":"ecmwf_aifs025_single","corrida":"2026-12-24T06:00:00Z","valor":8.4},{"modelo":"gfs_global","corrida":"2026-12-24T06:00:00Z","valor":12.3},{"modelo":"icon_global","corrida":"2026-12-24T06:00:00Z","valor":7.4},{"modelo":"gem_global","corrida":"2026-12-24T00:00:00Z","valor":13.3},{"modelo":"jma_gsm","corrida":"2026-12-24T06:00:00Z","valor":6.6}]}
+ ]
+}

@@ -10,6 +10,8 @@ export interface SerieGrafico {
   readonly color: string;
   /** Un valor por hora de `horas`, ya en la unidad mostrada. */
   readonly valores: readonly (number | null)[];
+  /** Línea punteada: el modelo propio, para distinguirlo de las fuentes sin depender del color. */
+  readonly discontinua?: boolean;
 }
 
 export interface DatosGrafico {
@@ -108,6 +110,7 @@ export class GraficoPunto {
             label: s.nombre,
             stroke: s.color,
             width: 2,
+            ...(s.discontinua === true ? { dash: [6, 4] } : {}),
             spanGaps: false,
             points: { show: false },
             value: valor,

@@ -3,8 +3,8 @@
 /** Variables de pronóstico que se muestran en el mapa, con el nombre que usa Open-Meteo. */
 export type VariablePronostico = 'precipitation' | 'cloud_cover' | 'cape' | 'wind_gusts_10m' | 'temperature_2m';
 
-/** Variables del panel: las del mapa y la probabilidad de lluvia. */
-export type VariablePanel = VariablePronostico | 'precipitation_probability';
+/** Variables del panel: las del mapa, la probabilidad de lluvia y el viento, que no está en el mapa. */
+export type VariablePanel = VariablePronostico | 'precipitation_probability' | 'wind_speed_10m';
 
 /**
  * Quién publica los archivos de un dominio: Open-Meteo en su bucket S3, o el
@@ -49,6 +49,8 @@ export interface ModeloPronostico {
   readonly ensambleMapa: Dominio | null;
   /** De dónde sale la probabilidad de lluvia del panel, o por qué no hay. */
   readonly probabilidadPanel: Dominio | SinDato;
+  /** De dónde sale el viento a 10 m del panel, o por qué no hay. No está en el mapa. */
+  readonly vientoPanel: Dominio | SinDato;
 }
 
 const ECMWF_IFS: Dominio = { id: 'ecmwf_ifs', nombre: 'ECMWF IFS', horasEntreCorridas: 6, proveedor: 'open-meteo' };
@@ -99,6 +101,7 @@ const MODELO_ECMWF: ModeloPronostico = {
   },
   ensambleMapa: ECMWF_ENSAMBLE,
   probabilidadPanel: ECMWF_ENSAMBLE,
+  vientoPanel: ECMWF_IFS,
 };
 
 const MODELO_GFS: ModeloPronostico = {
@@ -114,6 +117,8 @@ const MODELO_GFS: ModeloPronostico = {
   ensambleMapa: GEFS_05,
   // ncep_gfs013, ncep_gfs025 y los modelos GEFS no la traen; solo las variantes «seamless», que mezclan fuentes.
   probabilidadPanel: { motivo: 'la API la da solo mezclada con otros modelos' },
+  // ncep_gfs025 no trae el viento a 10 m: sale de ncep_gfs013, como el de gfs_global.
+  vientoPanel: GFS_013,
 };
 
 // ICON va solo en el panel: la librería del mapa no lee sus archivos (ver docs/spike.md).
@@ -130,6 +135,7 @@ const MODELO_ICON: ModeloPronostico = {
   ensambleMapa: null,
   // La API la trae, pero no coincide con la fracción de miembros de ICON-EPS (ver docs/spike.md, punto 12).
   probabilidadPanel: { motivo: 'no se pudo confirmar de qué ensamble sale' },
+  vientoPanel: ICON_GLOBAL,
 };
 
 // El WRF del SMN va solo en el mapa: la API de Open-Meteo no lo tiene.
@@ -145,6 +151,7 @@ const MODELO_WRF: ModeloPronostico = {
   },
   ensambleMapa: null,
   probabilidadPanel: { motivo: 'el SMN no la publica para este modelo' },
+  vientoPanel: { motivo: 'el trabajo programado copia solo lluvia y temperatura' },
 };
 
 /** Modelos del selector del mapa, en orden. El primero es el modelo por defecto. */
@@ -166,7 +173,7 @@ export function esSinDato(valor: Dominio | SinDato): valor is SinDato {
 export function todosLosDominios(): Dominio[] {
   const dominios = new Map<string, Dominio>();
   for (const modelo of [...MODELOS, ...MODELOS_PANEL]) {
-    const lista = [...Object.values(modelo.dominios), modelo.ensambleMapa, modelo.probabilidadPanel];
+    const lista = [...Object.values(modelo.dominios), modelo.ensambleMapa, modelo.probabilidadPanel, modelo.vientoPanel];
     for (const d of lista) if (d !== null && !esSinDato(d)) dominios.set(d.id, d);
   }
   return [...dominios.values()];
@@ -190,6 +197,29 @@ export function nombreDominio(id: string): string {
 export const VARIABLE_VERIFICADA: VariablePronostico = 'temperature_2m';
 export const ESTACION_VERIFICADA = 'Rosario Aero';
 export const DOMINIOS_VERIFICADOS: readonly string[] = MODELOS_PANEL.map((m) => m.dominios[VARIABLE_VERIFICADA].id);
+
+/**
+ * Modelo propio de la Fase 8, etapa C: viento a 10 m en Rosario Aero, calculado
+ * por el trabajo programado con 9 modelos globales de Open-Meteo. Se muestra en
+ * el panel, al lado de los modelos de las fuentes, solo en Rosario y en la
+ * pestaña de viento. Nunca reemplaza a un modelo ni es el de entrada.
+ */
+export const NOMBRE_MODELO_PROPIO = 'Modelo propio (experimental)';
+export const VARIABLE_PROPIA: VariablePanel = 'wind_speed_10m';
+export const ESTACION_PROPIA = 'Rosario Aero';
+
+/** Nombre para mostrar de cada modelo de entrada del modelo propio, por su nombre en la API. */
+export const ENTRADAS_MODELO_PROPIO: Readonly<Record<string, string>> = {
+  ecmwf_ifs025: 'ECMWF IFS 0,25°',
+  ecmwf_ifs: 'ECMWF IFS 9 km',
+  ecmwf_aifs025_single: 'ECMWF AIFS',
+  gfs_global: 'GFS',
+  icon_global: 'ICON',
+  gem_global: 'GEM',
+  jma_gsm: 'JMA GSM',
+  meteofrance_arpege_world: 'ARPEGE',
+  cma_grapes_global: 'CMA GRAPES',
+};
 
 /** Punto fijo del panel numérico. El mapa arranca centrado acá. */
 export const PUNTO_FIJO = {
@@ -239,6 +269,16 @@ export const REFRESCO_VERIFICACION_MS = 6 * 60 * 60_000;
  * corre dos veces por día: dos días sin cálculo son cuatro corridas perdidas.
  */
 export const VERIFICACION_VIEJA_MS = 2 * 24 * 60 * 60_000;
+
+/**
+ * Cada cuánto se vuelve a pedir el modelo propio. El trabajo programado lo
+ * publica cada 6 h, cuando llegan las corridas nuevas; como con los modelos de
+ * la API, se mira cada hora para mostrar la publicación nueva sin esperar 6 h.
+ */
+export const REFRESCO_PROPIO_MS = 60 * 60_000;
+
+/** El modelo propio está viejo si la última publicación tiene más de esto: dos corridas perdidas. */
+export const PROPIO_VIEJO_MS = 12 * 60 * 60_000;
 
 /** Después de un pedido fallido, cuánto esperar antes de repetirlo. */
 export const REINTENTO_TRAS_ERROR_MS = 5 * 60_000;

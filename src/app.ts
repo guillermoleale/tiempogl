@@ -47,6 +47,7 @@ import { RayosEnMapa } from './map/rayos';
 import { SateliteEnMapa } from './map/satelite';
 import { DatosPunto } from './point/datos';
 import { PanelPunto } from './point/panel';
+import { DatosPropio } from './point/propio';
 import { DatosVerificacion } from './point/verificacion';
 import { type EscalaGibs, horaDeUrlTile, pedirEscala, pedirHorasPublicadas } from './sources/gibs';
 import { leerUrlArchivo, pedirCorridas, urlArchivo } from './sources/corridas';
@@ -161,6 +162,8 @@ class App {
   private readonly panel: PanelPunto;
   /** Error reciente de los modelos en Rosario Aero: lo muestran el panel y el aviso de confianza. */
   private readonly verificacion = new DatosVerificacion();
+  /** Modelo propio de viento en Rosario Aero: lo muestra solo el panel. */
+  private readonly propio = new DatosPropio();
 
   constructor(
     mapa: MapLibreMap,
@@ -180,6 +183,7 @@ class App {
       ui.panel,
       new DatosPunto(),
       this.verificacion,
+      this.propio,
       this.capaPronostico.variable,
       (punto, celda) => {
         this.marca.mostrar(punto.lat, punto.lon, celda);
@@ -710,6 +714,7 @@ class App {
     lista.push(...this.panel.problemas(ahora));
     // La verificación se avisa solo mientras algo la muestra.
     if (this.mapaUsaVerificacion() || this.panel.usaVerificacion()) lista.push(...this.verificacion.problemas(ahora));
+    if (this.panel.usaPropio()) lista.push(...this.propio.problemas(ahora));
     return lista;
   }
 

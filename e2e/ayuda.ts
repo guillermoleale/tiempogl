@@ -323,3 +323,83 @@ export async function servirVerificacion(
   });
   return datos;
 }
+
+/** Una hora del modelo propio de prueba, como la publica el trabajo programado. */
+export interface HoraPropiaDePrueba {
+  readonly hora: string;
+  readonly dia: number;
+  readonly valor: number;
+}
+
+const MODELOS_PROPIO = [
+  'ecmwf_ifs025',
+  'ecmwf_ifs',
+  'ecmwf_aifs025_single',
+  'gfs_global',
+  'icon_global',
+  'gem_global',
+  'jma_gsm',
+  'meteofrance_arpege_world',
+  'cma_grapes_global',
+];
+
+function isoSinMilisegundos(t: number): string {
+  return `${new Date(t).toISOString().slice(0, 19)}Z`;
+}
+
+/**
+ * Sirve el modelo propio en lugar del bucket de datos. El ajuste es el del archivo
+ * publicado el 24/12/2026, pero con los días 4 a 7 fuera de la compuerta. Las horas
+ * llegan para los 7 días, con valor: el sitio tiene que decidir con la compuerta, no
+ * con las horas que trae el archivo. «Al día»: publicado hace 1 h. «Vieja»: hace 13 h.
+ * «Caída»: responde 500. Va después de `servirRayos`.
+ */
+export async function servirPropio(
+  contexto: BrowserContext,
+  host: string,
+  modo: 'al dia' | 'vieja' | 'caida' = 'al dia',
+): Promise<HoraPropiaDePrueba[]> {
+  const archivo = new URL('../src/sources/propio.ejemplo.json', import.meta.url);
+  const ejemplo = JSON.parse(readFileSync(archivo, 'utf-8')) as Record<string, unknown>;
+  const ajuste = ejemplo['ajuste'] as { dias: Record<string, unknown>[] } & Record<string, unknown>;
+  const ahora = Date.now();
+  const dias = ajuste.dias.map((d) =>
+    Number(d['dia']) >= 4
+      ? {
+          ...d,
+          pasa: false,
+          pesos: null,
+          constante: null,
+          motivo: 'no le gana al mejor modelo solo en todos los meses',
+          compuerta: { ...(d['compuerta'] as Record<string, unknown>), pasa: false },
+        }
+      : d,
+  );
+  const corrida = corridaWrfDePrueba(ahora).getTime();
+  const fin = corrida + 7 * 24 * HORA_MS;
+  const horas: HoraPropiaDePrueba[] = [];
+  for (let t = Math.floor(ahora / HORA_MS) * HORA_MS - 2 * HORA_MS, i = 0; t <= fin; t += HORA_MS, i++) {
+    const dia = Math.max(1, Math.ceil((t - corrida) / (24 * HORA_MS)));
+    horas.push({ hora: isoSinMilisegundos(t), dia, valor: Math.round((6 + dia * 3 + (i % 7) * 0.7) * 10) / 10 });
+  }
+  const publicado = ahora - (modo === 'vieja' ? 13 : 1) * HORA_MS;
+  const datos = {
+    ...ejemplo,
+    publicado: isoSinMilisegundos(publicado),
+    ajuste: { ...ajuste, calculado: isoSinMilisegundos(ahora - 2 * 24 * HORA_MS), vigente: true, dias },
+    corridas: MODELOS_PROPIO.map((modelo) => ({ modelo, inicio: isoSinMilisegundos(corrida), fin: isoSinMilisegundos(fin) })),
+    sinCorrida: [],
+    horas: horas.map((h) => ({
+      ...h,
+      entradas: MODELOS_PROPIO.map((modelo) => ({ modelo, corrida: isoSinMilisegundos(corrida), valor: h.valor })),
+    })),
+  };
+  await contexto.route(`${host}/propio/**`, async (ruta) => {
+    if (modo === 'caida') {
+      await ruta.fulfill({ status: 500, headers: SIN_CORS });
+      return;
+    }
+    await ruta.fulfill({ json: datos, headers: SIN_CORS });
+  });
+  return horas;
+}
