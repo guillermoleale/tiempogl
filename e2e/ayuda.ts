@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { type BrowserContext, expect, type Page } from '@playwright/test';
 
@@ -283,4 +284,42 @@ export async function servirWrf(
     });
   });
   return { pedidas, corrida };
+}
+
+/** Verificación de prueba: el archivo publicado el 24/12/2026, con ICON sin el día 7. */
+export interface VerificacionDePrueba {
+  readonly calculado: string;
+  readonly ventanas: readonly {
+    readonly dias: number;
+    readonly desde: string;
+    readonly hasta: string;
+    readonly modelos: Readonly<
+      Record<string, readonly { dia: number; ema: number | null; sesgo: number | null; casos: number }[]>
+    >;
+  }[];
+}
+
+/**
+ * Sirve la verificación de Rosario Aero en lugar del bucket de datos, con el
+ * formato que publica el trabajo programado. «Al día»: calculada hace 1 h.
+ * «Vieja»: hace 3 días. «Caída»: responde 500. Solo toma verificacion/: los
+ * rayos y el WRF siguen con sus propias rutas. Va después de `servirRayos`.
+ */
+export async function servirVerificacion(
+  contexto: BrowserContext,
+  host: string,
+  modo: 'al dia' | 'vieja' | 'caida' = 'al dia',
+): Promise<VerificacionDePrueba> {
+  const archivo = new URL('../src/sources/verificacion.ejemplo.json', import.meta.url);
+  const ejemplo = JSON.parse(readFileSync(archivo, 'utf-8')) as VerificacionDePrueba;
+  const atras = modo === 'vieja' ? 3 * 24 * HORA_MS : HORA_MS;
+  const datos = { ...ejemplo, calculado: `${new Date(Date.now() - atras).toISOString().slice(0, 19)}Z` };
+  await contexto.route(`${host}/verificacion/**`, async (ruta) => {
+    if (modo === 'caida') {
+      await ruta.fulfill({ status: 500, headers: SIN_CORS });
+      return;
+    }
+    await ruta.fulfill({ json: datos, headers: SIN_CORS });
+  });
+  return datos;
 }

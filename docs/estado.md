@@ -2,6 +2,34 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 8, etapa B: verificación en el sitio · cerrada el 24/12/2026
+
+**Criterio de aceptación cumplido:** `tests/test_verificacion_publicada.py`, en tiempogl-trabajos, baja el archivo que lee el panel y recalcula uno de sus valores desde las fuentes: el error de ECMWF IFS a 1 día en 30 días. Para eso pide de nuevo a Open-Meteo los pronósticos pasados y al SMN el dato horario. Lee las fuentes con el código del estudio de la etapa A, no con el del trabajo. Coinciden los casos, el error medio absoluto y el sesgo. Pasó el 24/12, con el cálculo de las 14:25 UTC. `e2e/verificacion.spec.ts` comprueba que el panel y el aviso de confianza muestran los números de ese archivo.
+
+Plan aprobado el 24/12. No genera pronósticos: mide el error de los modelos que el sitio ya muestra.
+
+**Qué se mide.** La temperatura de la estación Rosario Aero (SAAR), del dato horario del SMN. Los modelos del panel: ECMWF IFS (`ecmwf_ifs`), GFS (`ncep_gfs013`) e ICON (`dwd_icon`). Para cada uno: error medio absoluto y sesgo (pronóstico menos observado) a 1 a 7 días de anticipación, en los últimos 30 y 90 días cerrados en UTC. «Día N» es lo que el modelo daba N × 24 h antes de cada hora, de los pronósticos pasados de Open-Meteo. ICON no trae el día 7: queda «sin dato».
+
+### Tramos
+
+- **1. Trabajo** (`trabajos/verificacion.py`, `2803b31` en tiempogl-trabajos): corre a las 07:10 y 13:10 UTC. Baja de Open-Meteo los días cerrados que faltan y los guarda en `tiempogl-crudo`. Lee el dato horario del SMN que guarda el archivador. Publica `verificacion/rosario.json` en el bucket `tiempogl`. Con los pares de la etapa A, los errores del 24/11 al 22/12 coinciden exactamente.
+- **2. Sitio:**
+  - `src/sources/verificacion.ts` lee el archivo. La dirección sigue solo en `src/sources/trabajos.ts`. El archivo se pide recién cuando algo lo muestra, y después cada 6 h (5 min si falló).
+  - Panel: con el punto en Rosario y la pestaña Temperatura, la tabla «Error reciente en Rosario Aero · cálculo de este sitio»: una fila por día, una columna por modelo, y en cada celda el error medio absoluto y, entre paréntesis, el sesgo. Botones de 30 y 90 días. Abajo: período, casos, método, fuentes con licencia y hora del cálculo. En otro punto, una línea dice que se mide solo en Rosario Aero.
+  - Aviso de confianza: con la temperatura de ECMWF IFS o GFS en el mapa, suma una frase con el error a 90 días del día de anticipación de la hora válida, redondeado hacia arriba (30 h es el día 2). Más allá del día 7 usa el 7 y lo dice. Los cortes de 48 h y 5 días no cambian. Con el WRF o con otra variable, el aviso queda como estaba.
+  - Aviso de fuentes: suma «Verificación en Rosario Aero». Caída si no responde; vieja si el último cálculo tiene más de 2 días. Se avisa solo mientras el panel desplegado o el aviso de confianza la muestran.
+  - «Acerca de los datos»: sección «Verificación en Rosario Aero», con fuentes, método y límites, la licencia del dato horario del SMN y la regla de «vieja». El texto sobre los cortes del aviso ahora remite a la verificación, en lugar de decir que nada mide el acierto de los modelos.
+- **3. Pruebas:**
+  - En tiempogl-trabajos: 77 con pytest sin red, más la de aceptación con `-m red`, que pasó el 24/12 en 41 s.
+  - En el sitio, Vitest: 178 pruebas en 24 archivos. Entre ellas, la lectura del archivo publicado (copiado en `src/sources/verificacion.ejemplo.json`), el día de anticipación en sus bordes (24 h es el día 1; 24 h y 1 min, el día 2), la frase del aviso, los reintentos y el aviso de «vieja».
+  - `e2e/verificacion.spec.ts`, con una copia del archivo publicado: la tabla aparece en Rosario con los números del archivo, cambia con 30 días y en otro punto deja una línea; el aviso suma el número con ECMWF IFS y GFS y no con el WRF ni con la lluvia; el aviso de fuentes dice «caída» o «vieja» solo mientras se muestra la verificación. 8 de 8 en escritorio y celular. `e2e/flujo.spec.ts` suma un celular de 360×640 con la temperatura de GFS más allá de 7 días, el encabezado más alto: ningún panel tapa a otro.
+  - Suite e2e completa, en escritorio y celular: 69 pasaron, 2 se saltearon a propósito y 3 fallaron. Dos, la comparación del panel con la API, porque las columnas de la tabla nueva usaban el mismo atributo `data-dominio` que buscan esas pruebas: ahora usan `data-modelo`. La tercera, la precarga con el satélite en celular, pidió un archivo de más una vez. Al repetirlas, las pruebas del panel, de la precarga y de la verificación pasaron 18 de 18. Lint y compilación pasan.
+- **Revisado en Chrome** contra la vista previa local, con el archivo real: en escritorio (1280×800), la tabla de Rosario muestra los valores publicados, y con la temperatura de ECMWF IFS a 30 h el aviso dice 1,4 °C a 2 días. En un celular de 390×844 (un marco de ese tamaño), la tabla entra sin desplazarse de costado, y el encabezado con la frase nueva no tapa nada. El aviso de fuentes quedó oculto.
+
+### Para después
+
+- La lluvia de 6 h en la tabla, desde los partes SYNOP.
+
 ## Fase 8, etapa A: estudio con datos pasados · cerrada el 24/12/2026
 
 **Criterio de aceptación cumplido:** [`docs/fase8-etapa-a.md`](fase8-etapa-a.md) dice, por variable y día de anticipación, si algún método pasa la compuerta y por cuánto. El viento pasa en los 7 días: regresión con pesos no negativos en los días 1 a 3 y promedio simple en los días 4 a 7. Temperatura, lluvia, ráfagas y tormentas no pasan en ningún día.

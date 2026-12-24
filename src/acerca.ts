@@ -1,4 +1,4 @@
-// Página «Acerca de los datos»: fuentes, licencias y límites del sitio.
+// Página «Acerca de los datos»: fuentes, verificación, licencias y límites del sitio.
 // Lo que dice de cada fuente sale de sus páginas de términos, leídas el 22/12/2026
 // (ver docs/spike.md, punto 13). Las de NOAA y del SMN, del registro de AWS, el 23/12/2026 (punto 15).
 
@@ -11,6 +11,7 @@ import {
   HORIZONTE_MEDIO_H,
   IMAGEN_VIEJA_MS,
   RAYOS_VIEJOS_MS,
+  VERIFICACION_VIEJA_MS,
 } from './config';
 import { ENLACES } from './sources/atribuciones';
 import { el } from './ui/dom';
@@ -42,6 +43,7 @@ const volver = (): HTMLParagraphElement =>
 const segundos = String(ESPERA_MAXIMA_MS / 1000);
 const horasImagen = String(IMAGEN_VIEJA_MS / 3_600_000);
 const horasRayos = String(RAYOS_VIEJOS_MS / 3_600_000);
+const diasVerificacion = String(VERIFICACION_VIEJA_MS / 86_400_000);
 const factor = new Intl.NumberFormat('es-AR').format(FACTOR_CORRIDA_VIEJA);
 
 raiz.replaceChildren(
@@ -107,6 +109,28 @@ raiz.replaceChildren(
     '.',
   ),
 
+  el('h2', { texto: 'Verificación en Rosario Aero' }),
+  p(
+    'Con la temperatura, el panel muestra cuánto erró cada modelo en los últimos 30 y 90 días, a 1 a 7 días de anticipación. ',
+    'Con la temperatura de ECMWF IFS o GFS en el mapa, el aviso de confianza suma el error a 90 días del día de anticipación de la hora elegida. ',
+    'Es un cálculo de este sitio, no de las fuentes, y no cambia ningún pronóstico.',
+  ),
+  lista(
+    'Observado: la temperatura de cada hora de la estación Rosario Aero (SAAR), del dato horario de los datos abiertos del SMN. El SMN da la hora oficial argentina; el cálculo la pasa a UTC.',
+    [
+      'Pronosticado: lo que cada modelo daba 24, 48 y hasta 168 h antes de cada hora, de los ',
+      enlace('pronósticos pasados de Open-Meteo', ENLACES.openMeteoAnteriores),
+      ', en la celda de cada modelo más cercana a la estación, sin corregir por altura. «Día N» es el valor pronosticado N × 24 h antes. ICON no trae el día 7.',
+    ],
+    'Medidas: error medio absoluto y sesgo (pronóstico menos observado), en °C, por modelo y día de anticipación. Cada hora con los dos datos es un caso. Los períodos terminan en el último día cerrado, contado en UTC.',
+    [
+      'El ',
+      enlace('trabajo programado', ENLACES.codigoTrabajos),
+      ' hace el cálculo dos veces por día y lo publica en el bucket del sitio. En su repositorio está también la prueba que recalcula los números desde los datos de las fuentes.',
+    ],
+    'Límites: es una sola estación y una sola variable. No dice cuánto erra cada modelo en otro lugar, con otra variable ni en una tormenta puntual. En 30 días, unos pocos días raros pesan mucho.',
+  ),
+
   el('h2', { texto: 'Licencias y atribución' }),
   lista(
     [
@@ -133,6 +157,11 @@ raiz.replaceChildren(
       ', que pide atribución. Los archivos del sitio son una copia reempaquetada, con los valores redondeados a centésimas: no son el archivo original del SMN.',
     ],
     [
+      'SMN: el dato horario de las estaciones se publica bajo la licencia ',
+      enlace('CC BY 2.5 Argentina', ENLACES.ccBy25Ar),
+      ', según los términos de sus datos abiertos. La verificación usa la temperatura de Rosario Aero sin cambiarla.',
+    ],
+    [
       'NOAA: sus datos en Amazon S3 son abiertos y se pueden usar libremente. NOAA pide atribución y que un dato modificado no se presente como original: los rayos del sitio son una selección por región, no el archivo original.',
     ],
     [
@@ -154,7 +183,7 @@ raiz.replaceChildren(
   el('h2', { texto: 'Límites' }),
   lista(
     'El sitio no genera ni corrige pronósticos, y no suaviza, promedia ni mezcla fuentes. Las capas se dibujan celda por celda, sin mezclar celdas vecinas.',
-    `El aviso de confianza según el horizonte es una regla de este sitio, con cortes fijos en ${String(HORIZONTE_CORTO_H)} h y ${String(HORIZONTE_MEDIO_H / 24)} días. No mide el acierto de cada modelo.`,
+    `Los cortes del aviso de confianza según el horizonte, en ${String(HORIZONTE_CORTO_H)} h y ${String(HORIZONTE_MEDIO_H / 24)} días, son una regla fija de este sitio, no una medida. Lo medido es el error reciente de la temperatura en Rosario Aero (ver «Verificación en Rosario Aero»).`,
     'Más allá de 5 días, la lluvia se muestra como probabilidad de un ensamble: ECMWF IFS 0,25° para ECMWF y GEFS 0,5° para GFS. El ensamble tiene su propia corrida y puede tener pasos más largos que el modelo: si no tiene una hora, se avisa y no se muestra nada.',
     'En el panel, la probabilidad de lluvia es solo de ECMWF. La API da la de GFS únicamente mezclada con otros modelos, y no se pudo confirmar de qué ensamble sale la de ICON.',
     'ICON está solo en el panel: la librería del mapa no lee sus archivos. El WRF del SMN está solo en el mapa: la API de Open-Meteo no lo tiene.',
@@ -166,7 +195,7 @@ raiz.replaceChildren(
   p('Cuando una fuente tiene problemas, un aviso arriba del mapa dice qué falta y qué sigue funcionando:'),
   lista(
     `Sin respuesta: la fuente no respondió en ${segundos} s o respondió con un error. Si falla el mapa base, se sigue con un fondo liso.`,
-    `Datos viejos: no hay corrida nueva hace más de ${factor} veces el intervalo entre corridas del modelo; en el WRF, desde la última copia del trabajo programado. Para el satélite, la última imagen tiene más de ${horasImagen} h. Para los rayos, los últimos publicados tienen más de ${horasRayos} h.`,
+    `Datos viejos: no hay corrida nueva hace más de ${factor} veces el intervalo entre corridas del modelo; en el WRF, desde la última copia del trabajo programado. Para el satélite, la última imagen tiene más de ${horasImagen} h. Para los rayos, los últimos publicados tienen más de ${horasRayos} h. Para la verificación, el último cálculo tiene más de ${diasVerificacion} días.`,
     'Corrida en curso: si Open-Meteo está publicando una corrida más nueva que la del mapa, el encabezado lo dice.',
   ),
 

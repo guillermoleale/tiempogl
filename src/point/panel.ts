@@ -5,24 +5,40 @@ import {
   DECIMALES_PUNTO,
   type Dominio,
   esSinDato,
+  ESTACION_VERIFICADA,
   MODELOS_PANEL,
   type ModeloPronostico,
   nombreDominio,
   PUNTO_FIJO,
+  VARIABLE_VERIFICADA,
   type VariablePanel,
 } from '../config';
 import { corridaVieja, type ProblemaFuente } from '../estado/fuentes';
 import { CAPAS_PANEL, type CapaPanel, celdaEnPunto, type ContornoCelda, valorEnPunto } from '../layers';
-import { ATRIBUCION_OPEN_METEO } from '../sources/atribuciones';
+import { ATRIBUCION_OPEN_METEO, ENLACES } from '../sources/atribuciones';
 import { horaGibs } from '../sources/gibs';
 import type { ArchivoCorrida } from '../sources/openmeteo';
 import { DECIMALES_API, redondearComoApi } from '../sources/puntual';
 import { mensajeError } from '../sources/red';
+import {
+  buscarVentanaVerificacion,
+  diasDeLaVentana,
+  type VentanaVerificacion,
+  type Verificacion,
+} from '../sources/verificacion';
 import { formatearDiaHora, formatearDistancia, formatearFechaUtc } from '../timeline/formato';
 import { cortesHorizonte, MARCA_TRAMO, ORIGEN_AVISO, ROTULO_TRAMO, type Tramo, tramoHorizonte } from '../timeline/horizonte';
 import { el } from '../ui/dom';
 import type { DatosPunto, SerieConCorrida } from './datos';
 import { GraficoPunto } from './grafico';
+import {
+  type DatosVerificacion,
+  formatearEma,
+  formatearFecha,
+  formatearSesgo,
+  textoCasos,
+  textoDias,
+} from './verificacion';
 import {
   comienzoDeHora,
   dominioDelPanel,
@@ -129,6 +145,8 @@ export class PanelPunto {
   /** Primera hora de la tabla dibujada: al empezar otra hora, la tabla se corre. */
   private desdeDibujado = 0;
   private readonly porDominio = variablesPorDominio(MODELOS_PANEL);
+  /** Días de la ventana de verificación elegida, o null para la más larga. */
+  private ventanaVerificacion: number | null = null;
 
   private readonly cabecera = el('div', { clase: 'cabecera' });
   private readonly cuerpo = el('div', { clase: 'cuerpo' });
@@ -136,6 +154,7 @@ export class PanelPunto {
   private readonly lineaMapa = el('div', { clase: 'en-mapa' });
   private readonly nodoGrafico = el('div', { clase: 'grafico' });
   private readonly contTabla = el('div', { clase: 'tabla', atributos: { tabindex: '0' } });
+  private readonly nodoVerificacion = el('div', { clase: 'verificacion' });
   private readonly fuentes = el('ul', { clase: 'fuentes' });
   private readonly notas = el('div', { clase: 'notas' });
   private readonly grafico = new GraficoPunto(this.nodoGrafico);
@@ -143,6 +162,8 @@ export class PanelPunto {
   constructor(
     private readonly raiz: HTMLElement,
     private readonly datos: DatosPunto,
+    /** Error reciente de los modelos en Rosario Aero, compartido con el encabezado. */
+    private readonly verificacion: DatosVerificacion,
     private variable: VariablePanel,
     /** Avisa el punto y la celda que hay que marcar en el mapa. */
     private readonly alCambiarMarca: (punto: PuntoElegido, celda: ContornoCelda | null) => void,
@@ -152,8 +173,19 @@ export class PanelPunto {
     plegado = false,
   ) {
     this.plegado = plegado;
-    this.cuerpo.append(this.pestanas, this.lineaMapa, this.nodoGrafico, this.contTabla, this.fuentes, this.notas);
+    this.cuerpo.append(
+      this.pestanas,
+      this.lineaMapa,
+      this.nodoGrafico,
+      this.contTabla,
+      this.nodoVerificacion,
+      this.fuentes,
+      this.notas,
+    );
     raiz.replaceChildren(this.cabecera, this.cuerpo);
+    verificacion.alCambiar(() => {
+      if (!this.plegado) this.dibujarVerificacion();
+    });
     this.alCambiarMarca(this.punto, null);
     this.pedir();
     this.dibujar();
@@ -216,6 +248,17 @@ export class PanelPunto {
   refrescar(): void {
     this.pedir();
     if (comienzoDeHora(Date.now()) !== this.desdeDibujado) this.dibujar();
+    else if (this.usaVerificacion()) this.verificacion.pedir();
+  }
+
+  /** El punto es Rosario, el punto fijo: la verificación se mide en su estación, Rosario Aero. */
+  private enRosario(): boolean {
+    return this.punto.lat === PUNTO_FIJO.lat && this.punto.lon === PUNTO_FIJO.lon;
+  }
+
+  /** El panel muestra la verificación: desplegado, con la variable medida y el punto en Rosario. */
+  usaVerificacion(): boolean {
+    return !this.plegado && this.variable === VARIABLE_VERIFICADA && this.enRosario();
   }
 
   /** Dominios que hacen falta: los de la variable elegida y el de la capa en pantalla. */
@@ -336,6 +379,7 @@ export class PanelPunto {
     const columnas = this.columnas(this.desdeDibujado, this.limite(ahora));
     this.dibujarPestanas();
     this.dibujarTabla(capa, columnas, ahora);
+    this.dibujarVerificacion();
     this.dibujarGrafico(capa, columnas, ahora);
     this.dibujarFuentes(columnas);
     this.dibujarNotas(capa);
@@ -344,9 +388,8 @@ export class PanelPunto {
   }
 
   private dibujarCabecera(): void {
-    const enRosario = this.punto.lat === PUNTO_FIJO.lat && this.punto.lon === PUNTO_FIJO.lon;
     const botones = el('div', { clase: 'botones' });
-    if (!enRosario) {
+    if (!this.enRosario()) {
       const volver = el('button', { texto: PUNTO_FIJO.nombre, atributos: { type: 'button' } });
       volver.addEventListener('click', () => {
         this.fijarPunto(PUNTO_FIJO.lat, PUNTO_FIJO.lon, PUNTO_FIJO.nombre);
@@ -472,6 +515,144 @@ export class PanelPunto {
       el('tbody', {}, filas),
     ]);
     this.contTabla.replaceChildren(tabla);
+  }
+
+  /**
+   * Error reciente de cada modelo en Rosario Aero, por día de anticipación. Solo
+   * con la variable medida; en otro punto, una línea dice dónde se mide.
+   */
+  private dibujarVerificacion(): void {
+    const nodo = this.nodoVerificacion;
+    for (const atributo of ['data-verificacion', 'data-ventana', 'data-calculado-utc']) nodo.removeAttribute(atributo);
+    if (this.variable !== VARIABLE_VERIFICADA) {
+      nodo.hidden = true;
+      nodo.replaceChildren();
+      return;
+    }
+    nodo.hidden = false;
+    if (!this.enRosario()) {
+      nodo.dataset['verificacion'] = 'otro-punto';
+      nodo.replaceChildren(
+        el('p', {
+          clase: 'nota',
+          texto: `El error reciente de cada modelo se mide solo en ${ESTACION_VERIFICADA}: elegí ${PUNTO_FIJO.nombre} para verlo.`,
+        }),
+      );
+      return;
+    }
+    this.verificacion.pedir();
+    const estado = this.verificacion.estado;
+    const titulo = (nombre: string): HTMLElement =>
+      el('div', { clase: 'titulo-chico', texto: `Error reciente en ${nombre} · cálculo de este sitio` });
+    if (estado.estado === 'sin pedir' || estado.estado === 'cargando') {
+      nodo.dataset['verificacion'] = 'cargando';
+      nodo.replaceChildren(titulo(ESTACION_VERIFICADA), el('p', { clase: 'nota', texto: 'Cargando…' }));
+      return;
+    }
+    if (estado.estado === 'error') {
+      nodo.dataset['verificacion'] = 'error';
+      nodo.replaceChildren(
+        titulo(ESTACION_VERIFICADA),
+        el('p', { clase: 'aviso', texto: `No se pudo leer el error reciente de los modelos: ${estado.error}.` }),
+      );
+      return;
+    }
+    const v = estado.datos;
+    const ventana = buscarVentanaVerificacion(v, this.ventanaVerificacion) ?? buscarVentanaVerificacion(v);
+    if (ventana === null || v.variable !== VARIABLE_VERIFICADA) {
+      nodo.dataset['verificacion'] = 'sin-datos';
+      nodo.replaceChildren(titulo(v.estacion.nombre), el('p', { clase: 'nota', texto: 'El cálculo no trae datos.' }));
+      return;
+    }
+    nodo.dataset['verificacion'] = 'si';
+    nodo.dataset['ventana'] = String(ventana.dias);
+    nodo.dataset['calculadoUtc'] = horaGibs(v.calculado);
+
+    const botones = v.ventanas.map((w) => {
+      const boton = el('button', {
+        texto: `${String(w.dias)} días`,
+        atributos: { type: 'button', 'aria-pressed': String(w.dias === ventana.dias), 'data-dias': String(w.dias) },
+      });
+      boton.addEventListener('click', () => {
+        this.ventanaVerificacion = w.dias;
+        this.dibujarVerificacion();
+      });
+      return boton;
+    });
+
+    const capa = capaDeVariable(VARIABLE_VERIFICADA);
+    const encabezados = MODELOS_PANEL.map((modelo) => {
+      const dominio = modelo.dominios[VARIABLE_VERIFICADA];
+      // Otro nombre que en la tabla por hora: las pruebas buscan esas columnas por `data-dominio`.
+      return el('th', { atributos: { scope: 'col', title: dominio.nombre, 'data-modelo': dominio.id } }, [
+        muestra(modelo),
+        modelo.nombre,
+      ]);
+    });
+    const filas = diasDeLaVentana(ventana).map((dia) => {
+      const celdas = MODELOS_PANEL.map((modelo) => {
+        const dominio = modelo.dominios[VARIABLE_VERIFICADA].id;
+        const error = ventana.modelos.get(dominio)?.find((e) => e.dia === dia);
+        const atributos: Record<string, string> = { 'data-modelo': dominio, 'data-dia': String(dia) };
+        if (error === undefined || error.ema === null || error.sesgo === null) {
+          return el('td', { clase: 'sin-dato', texto: 'sin dato', atributos: { ...atributos, 'data-sin-dato': 'si' } });
+        }
+        return el('td', {
+          texto: `${formatearEma(error.ema)} (${formatearSesgo(error.sesgo)})`,
+          atributos: {
+            ...atributos,
+            'data-ema': String(error.ema),
+            'data-sesgo': String(error.sesgo),
+            'data-casos': String(error.casos),
+            title: `${String(error.casos)} horas`,
+          },
+        });
+      });
+      return el('tr', { atributos: { 'data-dia': String(dia) } }, [
+        el('th', { texto: textoDias(dia), atributos: { scope: 'row' } }),
+        ...celdas,
+      ]);
+    });
+    const tabla = el('table', {}, [
+      el('caption', { texto: `${capa.nombre} (${capa.unidades}): error medio absoluto y, entre paréntesis, sesgo` }),
+      el('thead', {}, [el('tr', {}, [el('th', { texto: 'Anticipación', atributos: { scope: 'col' } }), ...encabezados])]),
+      el('tbody', {}, filas),
+    ]);
+
+    const hijos: Node[] = [
+      titulo(v.estacion.nombre),
+      el('div', { clase: 'ventanas', atributos: { role: 'group', 'aria-label': 'Período' } }, botones),
+      tabla,
+      ...this.notasVerificacion(v, ventana),
+    ];
+    if (estado.falla !== null) {
+      hijos.push(
+        el('p', { clase: 'aviso', texto: `No se pudo actualizar (${estado.falla}): se muestra el cálculo anterior.` }),
+      );
+    }
+    nodo.replaceChildren(...hijos);
+  }
+
+  /** Período, casos, método y fuentes de la verificación. */
+  private notasVerificacion(v: Verificacion, ventana: VentanaVerificacion): HTMLElement[] {
+    const { estacion } = v;
+    const licencia = el('a', { texto: 'CC BY 2.5 AR', atributos: { href: ENLACES.ccBy25Ar } });
+    return [
+      el('p', {
+        clase: 'nota',
+        texto: `Período: del ${formatearFecha(ventana.desde)} al ${formatearFecha(ventana.hasta)}, ${String(ventana.dias)} días cerrados en UTC. Casos: ${textoCasos(ventana)}.`,
+      }),
+      el('p', { clase: 'nota' }, [
+        `Día N: lo que el modelo daba N × 24 h antes de cada hora, según los pronósticos pasados de Open-Meteo, en la celda más cercana a la estación. `,
+        `Se compara con la temperatura de cada hora en ${estacion.nombre} (${estacion.oaci}), del dato horario del SMN (`,
+        licencia,
+        '). Sesgo: pronóstico menos observado; positivo, el modelo dio más que lo observado.',
+      ]),
+      el('p', {
+        clase: 'nota',
+        texto: `Calculado: ${formatearDiaHora(v.calculado)}, hora de Argentina. Es una sola estación: no dice cuánto erra cada modelo en otro lugar.`,
+      }),
+    ];
   }
 
   private dibujarGrafico(capa: CapaPanel, columnas: readonly Columna[], ahora: number): void {

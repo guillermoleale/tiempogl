@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { MetadatosCorrida } from '../sources/openmeteo';
-import { agruparProblemas, corridaEnCurso, corridaVieja, imagenVieja, type ProblemaFuente, rayosViejos } from './fuentes';
+import {
+  agruparProblemas,
+  corridaEnCurso,
+  corridaVieja,
+  FUENTES,
+  imagenVieja,
+  ORDEN_FUENTES,
+  type ProblemaFuente,
+  rayosViejos,
+  verificacionVieja,
+} from './fuentes';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -44,6 +54,19 @@ describe('imagenVieja', () => {
     expect(imagenVieja(AHORA, new Date(AHORA - 2 * H))).toBe(false);
     expect(imagenVieja(AHORA, new Date(AHORA - 2 * H - MIN))).toBe(true);
     expect(imagenVieja(AHORA, null)).toBe(true);
+  });
+});
+
+describe('verificacionVieja', () => {
+  it('está vieja si el último cálculo tiene más de 2 días', () => {
+    expect(verificacionVieja(AHORA, new Date(AHORA - 48 * H))).toBe(false);
+    expect(verificacionVieja(AHORA, new Date(AHORA - 48 * H - MIN))).toBe(true);
+  });
+});
+
+describe('ORDEN_FUENTES', () => {
+  it('tiene cada fuente una sola vez', () => {
+    expect([...ORDEN_FUENTES].sort()).toEqual(Object.keys(FUENTES).sort());
   });
 });
 

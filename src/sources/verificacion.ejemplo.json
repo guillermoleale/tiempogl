@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "calculado": "2026-12-24T14:25:06Z",
+  "estacion": {"oaci": "SAAR", "omm": 87480, "nombre": "Rosario Aero", "lat": -32.9, "lon": -60.7667, "alturaM": 25},
+  "variable": "temperature_2m",
+  "ventanas": [
+    {
+      "dias": 30, "desde": "2026-11-24", "hasta": "2026-12-23",
+      "modelos": {
+        "ecmwf_ifs": [
+          {"dia": 1, "ema": 1.29, "sesgo": 0.573, "casos": 720},
+          {"dia": 2, "ema": 1.384, "sesgo": 0.629, "casos": 720},
+          {"dia": 3, "ema": 1.514, "sesgo": 0.778, "casos": 720},
+          {"dia": 4, "ema": 1.683, "sesgo": 0.838, "casos": 720},
+          {"dia": 5, "ema": 1.8, "sesgo": 0.999, "casos": 720},
+          {"dia": 6, "ema": 2.189, "sesgo": 1.143, "casos": 720},
+          {"dia": 7, "ema": 2.608, "sesgo": 0.556, "casos": 720}
+        ],
+        "ncep_gfs013": [
+          {"dia": 1, "ema": 2.128, "sesgo": 0.803, "casos": 720},
+          {"dia": 2, "ema": 2.318, "sesgo": 0.972, "casos": 720},
+          {"dia": 3, "ema": 2.41, "sesgo": 1.491, "casos": 720},
+          {"dia": 4, "ema": 2.652, "sesgo": 1.936, "casos": 720},
+          {"dia": 5, "ema": 2.825, "sesgo": 2.081, "casos": 720},
+          {"dia": 6, "ema": 3.292, "sesgo": 2.063, "casos": 720},
+          {"dia": 7, "ema": 3.399, "sesgo": 1.771, "casos": 720}
+        ],
+        "dwd_icon": [
+          {"dia": 1, "ema": 1.347, "sesgo": 0.455, "casos": 720},
+          {"dia": 2, "ema": 1.409, "sesgo": 0.692, "casos": 720},
+          {"dia": 3, "ema": 1.576, "sesgo": 0.704, "casos": 720},
+          {"dia": 4, "ema": 1.83, "sesgo": 0.701, "casos": 720},
+          {"dia": 5, "ema": 1.771, "sesgo": 0.599, "casos": 720},
+          {"dia": 6, "ema": 2.178, "sesgo": 0.884, "casos": 720},
+          {"dia": 7, "ema": null, "sesgo": null, "casos": 0}
+        ]
+      }
+    },
+    {
+      "dias": 90, "desde": "2026-09-25", "hasta": "2026-12-23",
+      "modelos": {
+        "ecmwf_ifs": [
+          {"dia": 1, "ema": 1.3, "sesgo": 0.327, "casos": 2159},
+          {"dia": 2, "ema": 1.416, "sesgo": 0.422, "casos": 2159},
+          {"dia": 3, "ema": 1.566, "sesgo": 0.459, "casos": 2159},
+          {"dia": 4, "ema": 1.66, "sesgo": 0.465, "casos": 2159},
+          {"dia": 5, "ema": 1.808, "sesgo": 0.591, "casos": 2159},
+          {"dia": 6, "ema": 2.103, "sesgo": 0.612, "casos": 2159},
+          {"dia": 7, "ema": 2.424, "sesgo": 0.644, "casos": 2159}
+        ],
+        "ncep_gfs013": [
+          {"dia": 1, "ema": 1.766, "sesgo": 0.345, "casos": 2159},
+          {"dia": 2, "ema": 1.954, "sesgo": 0.544, "casos": 2159},
+          {"dia": 3, "ema": 2.053, "sesgo": 0.826, "casos": 2159},
+          {"dia": 4, "ema": 2.299, "sesgo": 1.201, "casos": 2159},
+          {"dia": 5, "ema": 2.563, "sesgo": 1.329, "casos": 2159},
+          {"dia": 6, "ema": 2.843, "sesgo": 1.551, "casos": 2159},
+          {"dia": 7, "ema": 2.948, "sesgo": 1.435, "casos": 2159}
+        ],
+        "dwd_icon": [
+          {"dia": 1, "ema": 1.31, "sesgo": 0.308, "casos": 2159},
+          {"dia": 2, "ema": 1.434, "sesgo": 0.409, "casos": 2159},
+          {"dia": 3, "ema": 1.576, "sesgo": 0.437, "casos": 2159},
+          {"dia": 4, "ema": 1.825, "sesgo": 0.562, "casos": 2159},
+          {"dia": 5, "ema": 1.985, "sesgo": 0.731, "casos": 2159},
+          {"dia": 6, "ema": 2.255, "sesgo": 0.946, "casos": 2159},
+          {"dia": 7, "ema": null, "sesgo": null, "casos": 0}
+        ]
+      }
+    }
+  ]
+}

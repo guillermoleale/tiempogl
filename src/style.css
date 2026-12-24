@@ -467,6 +467,49 @@ legend {
   margin: 0 0 2px;
 }
 
+/* Error reciente de los modelos en Rosario Aero, debajo de la tabla por hora. */
+#panel-punto .verificacion {
+  flex: none;
+}
+
+#panel-punto .verificacion[hidden] {
+  display: none;
+}
+
+#panel-punto .verificacion p {
+  margin: 2px 0 0;
+}
+
+#panel-punto .verificacion .ventanas {
+  display: flex;
+  gap: 3px;
+  margin: 3px 0;
+}
+
+#panel-punto .verificacion .ventanas button {
+  font-size: 11px;
+  padding: 1px 5px;
+}
+
+#panel-punto .verificacion .ventanas button[aria-pressed='true'] {
+  background: var(--texto);
+  border-color: var(--texto);
+  color: #fff;
+}
+
+#panel-punto .verificacion table {
+  border: 1px solid #e4e7eb;
+}
+
+/* La tabla no se desplaza sola: su encabezado no queda fijo. */
+#panel-punto .verificacion thead th {
+  position: static;
+}
+
+#panel-punto .verificacion a {
+  color: inherit;
+}
+
 #panel-punto .uplot {
   font-family: inherit;
 }

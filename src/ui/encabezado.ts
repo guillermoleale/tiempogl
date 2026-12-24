@@ -1,8 +1,10 @@
 import { buscarDominio, type Dominio, nombreDominio } from '../config';
 import { type CapaPanel, type CapaRayos, type CapaSatelite, seMuestraPorHora } from '../layers';
+import { medidaParaAviso } from '../point/verificacion';
 import { horaGibs } from '../sources/gibs';
 import type { ArchivoCorrida } from '../sources/openmeteo';
 import type { VentanaRayos } from '../sources/rayos';
+import type { Verificacion } from '../sources/verificacion';
 import type { Paso } from '../timeline/eje';
 import {
   formatearDiaHora,
@@ -32,6 +34,8 @@ export interface VistaPronostico {
   readonly aviso: string | null;
   /** Corrida más nueva que el proveedor está publicando para el dominio visible, si hay. */
   readonly enCurso: Date | null;
+  /** Error reciente de los modelos en Rosario Aero, si ya se leyó: el aviso de confianza le suma el número. */
+  readonly verificacion: Verificacion | null;
 }
 
 /** Rayos del paso observado elegido. */
@@ -119,6 +123,22 @@ function filasPronostico(v: VistaEncabezado, paso: Paso, datos: DOMStringMap): N
   const tramo = tramoHorizonte(v.ahora.getTime(), paso.hora.getTime());
   datos['tramo'] = tramo;
   filas.push(el('div', { clase: `confianza ${tramo}`, texto: AVISO_TRAMO[tramo] }));
+  // Con la temperatura, el error medido del modelo que se ve, al día de anticipación de su hora válida.
+  const medida =
+    p.visible === null || p.verificacion === null
+      ? null
+      : medidaParaAviso(
+          p.verificacion,
+          p.visible.capa,
+          p.visible.archivo.dominio,
+          v.ahora.getTime(),
+          p.visible.archivo.horaValidez.getTime(),
+        );
+  if (medida !== null) {
+    datos['verificacionDia'] = String(medida.dia);
+    datos['verificacionEma'] = String(medida.ema);
+    filas.push(el('div', { clase: `confianza medida ${tramo}`, texto: medida.texto }));
+  }
   if (p.aviso !== null) {
     filas.push(el('div', { clase: 'aviso', texto: p.aviso }));
   } else if (p.cargando) {
@@ -181,6 +201,8 @@ export function dibujarEncabezado(contenedor: HTMLElement, v: VistaEncabezado): 
     'data-variable',
     'data-cargando',
     'data-tramo',
+    'data-verificacion-dia',
+    'data-verificacion-ema',
     'data-corrida-en-curso-utc',
     'data-rayos',
     'data-rayos-inicio-utc',

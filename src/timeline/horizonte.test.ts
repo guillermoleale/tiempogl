@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Eje } from './eje';
-import { cortesHorizonte, marcasHorizonte, tramoHorizonte } from './horizonte';
+import { cortesHorizonte, diaDeAnticipacion, marcasHorizonte, tramoHorizonte } from './horizonte';
 
 const H = 3_600_000;
 const AHORA = Date.parse('2026-12-22T22:30Z');
@@ -19,6 +19,22 @@ describe('tramoHorizonte', () => {
       { hora: AHORA + 48 * H, tramo: 'medio' },
       { hora: AHORA + 120 * H, tramo: 'largo' },
     ]);
+  });
+});
+
+describe('diaDeAnticipacion', () => {
+  it('redondea hacia arriba: hasta 24 h es el día 1, un minuto más es el día 2', () => {
+    expect(diaDeAnticipacion(AHORA, AHORA + 60_000)).toBe(1);
+    expect(diaDeAnticipacion(AHORA, AHORA + 24 * H)).toBe(1);
+    expect(diaDeAnticipacion(AHORA, AHORA + 24 * H + 60_000)).toBe(2);
+    expect(diaDeAnticipacion(AHORA, AHORA + 30 * H)).toBe(2);
+    expect(diaDeAnticipacion(AHORA, AHORA + 168 * H)).toBe(7);
+    expect(diaDeAnticipacion(AHORA, AHORA + 240 * H)).toBe(10);
+  });
+
+  it('ahora o una hora que ya pasó cuentan como día 1', () => {
+    expect(diaDeAnticipacion(AHORA, AHORA)).toBe(1);
+    expect(diaDeAnticipacion(AHORA, AHORA - 2 * H)).toBe(1);
   });
 });
 

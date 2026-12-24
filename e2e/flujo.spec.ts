@@ -2,7 +2,8 @@ import { expect, type Page, test } from '@playwright/test';
 import { ARCHIVO_LICENCIAS } from '../src/config';
 import { HOST_S3 } from '../src/sources/openmeteo';
 import { HOST_API } from '../src/sources/puntual';
-import { abrirCapas, abrirPanel, cerrarCapas, clicEnElMapa, esCelular, escaparRegex } from './ayuda';
+import { HOST_DATOS } from '../src/sources/trabajos';
+import { abrirCapas, abrirPanel, cerrarCapas, clicEnElMapa, esCelular, escaparRegex, servirVerificacion } from './ayuda';
 
 // Fase 6: prueba de humo del flujo completo, en escritorio y en celular.
 //
@@ -162,5 +163,35 @@ test.describe('flujo completo', () => {
     await verSinSuperposiciones(page, 'con el aviso y los selectores');
     await abrirPanel(page);
     await verSinSuperposiciones(page, 'con el aviso y el panel');
+  });
+
+  test('en un celular chico, con el error medido en el aviso de confianza, tampoco', async ({ page, context }) => {
+    test.skip(!esCelular(page), 'solo en el celular');
+    // El encabezado más alto de la verificación: más allá de 7 días, la frase aclara hasta dónde se mide.
+    // GFS llega a 16 días; ECMWF IFS, en las corridas de 06 y 18 UTC, a 6.
+    await servirVerificacion(context, HOST_DATOS);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await abrir(page);
+    await abrirCapas(page);
+    await page.getByRole('radio', { name: 'GFS' }).check();
+    await page.getByRole('radio', { name: 'Temperatura' }).check();
+    await cerrarCapas(page);
+    // El eje se alarga cuando llegan las horas de GFS: se espera a verlas en una hora de pronóstico.
+    const rango = page.locator('#barra-tiempo input[type=range]');
+    const encabezado = page.locator('#encabezado');
+    await rango.fill(await page.locator('#barra-tiempo').getAttribute('data-corte') ?? '0');
+    await expect(encabezado).toHaveAttribute('data-dominio', 'ncep_gfs013', { timeout: 60_000 });
+    const max = Number(await rango.getAttribute('max'));
+    await rango.fill(String(max - 1));
+    await expect(encabezado).toHaveAttribute('data-tramo', 'largo');
+    await expect(encabezado).toHaveAttribute('data-verificacion-dia', '7', { timeout: 60_000 });
+    await expect(encabezado).toContainText('no se mide más allá de 7 días');
+    await verSinSuperposiciones(page, 'con la frase del error medido');
+    const entera = await page
+      .locator('#panel-punto')
+      .evaluate((panel) => panel.clientHeight >= (panel.querySelector<HTMLElement>('.cabecera')?.offsetHeight ?? Infinity));
+    expect(entera, 'la cabecera del panel plegado entra entera').toBe(true);
+    await abrirPanel(page);
+    await verSinSuperposiciones(page, 'con la frase y el panel');
   });
 });

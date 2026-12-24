@@ -1,5 +1,7 @@
 // Aviso de confianza según el horizonte. Es una regla del sitio, con cortes
-// fijos, y no una medida del acierto de cada modelo. Lógica pura, sin DOM.
+// fijos, y no una medida del acierto de cada modelo. Con la temperatura, el
+// encabezado le suma el error medido en Rosario Aero (sources/verificacion.ts).
+// Lógica pura, sin DOM.
 
 import { HORIZONTE_CORTO_H, HORIZONTE_MEDIO_H } from '../config';
 import type { Eje } from './eje';
@@ -37,7 +39,7 @@ export const MARCA_TRAMO: Readonly<Record<Exclude<Tramo, 'corto'>, string>> = {
   largo: '5 días',
 };
 
-/** Aviso de cada tramo, sin cifras de acierto. */
+/** Aviso de cada tramo, sin cifras: el error medido va aparte, en la verificación de Rosario Aero. */
 export const AVISO_TRAMO: Readonly<Record<Tramo, string>> = {
   corto: 'Hasta 48 h: el tramo más confiable, aunque la hora y el lugar exactos de una tormenta pueden fallar.',
   medio: 'De 2 a 5 días: sirve para ver tendencias; el detalle por hora y por lugar es menos confiable.',
@@ -46,7 +48,16 @@ export const AVISO_TRAMO: Readonly<Record<Tramo, string>> = {
 
 /** Aclaración de dónde salen los cortes. */
 export const ORIGEN_AVISO =
-  'Los avisos de horizonte son una regla de este sitio, con cortes fijos en 48 h y 5 días. No miden el acierto de cada modelo.';
+  'Los cortes de 48 h y 5 días de los avisos de horizonte son una regla fija de este sitio, no una medida. Lo medido es el error reciente de la temperatura en Rosario Aero: está en la pestaña Temperatura, con el punto en Rosario.';
+
+/**
+ * Días de anticipación de una hora pronosticada, contados desde ahora y
+ * redondeados hacia arriba: hasta 24 h es el día 1, hasta 48 h el día 2. Una hora
+ * que ya pasó cuenta como día 1.
+ */
+export function diaDeAnticipacion(ahora: number, hora: number): number {
+  return Math.max(1, Math.ceil((hora - ahora) / (24 * HORA_MS)));
+}
 
 export interface MarcaHorizonte {
   readonly indice: number;

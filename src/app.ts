@@ -2,6 +2,7 @@ import type { MapLibreMap } from 'maplibre-gl';
 import {
   buscarDominio,
   type Dominio,
+  DOMINIOS_VERIFICADOS,
   ESPERA_PRONOSTICO_MS,
   HORAS_PRECARGA,
   MODELOS,
@@ -13,6 +14,7 @@ import {
   REFRESCO_RAYOS_MS,
   REINTENTO_TRAS_ERROR_MS,
   type VariablePanel,
+  VARIABLE_VERIFICADA,
   VENTANA_OBSERVADA_MIN,
 } from './config';
 import {
@@ -45,6 +47,7 @@ import { RayosEnMapa } from './map/rayos';
 import { SateliteEnMapa } from './map/satelite';
 import { DatosPunto } from './point/datos';
 import { PanelPunto } from './point/panel';
+import { DatosVerificacion } from './point/verificacion';
 import { type EscalaGibs, horaDeUrlTile, pedirEscala, pedirHorasPublicadas } from './sources/gibs';
 import { leerUrlArchivo, pedirCorridas, urlArchivo } from './sources/corridas';
 import type { MetadatosCorrida } from './sources/openmeteo';
@@ -156,6 +159,8 @@ class App {
   private readonly marca: PuntoEnMapa;
   private readonly rayos: RayosEnMapa;
   private readonly panel: PanelPunto;
+  /** Error reciente de los modelos en Rosario Aero: lo muestran el panel y el aviso de confianza. */
+  private readonly verificacion = new DatosVerificacion();
 
   constructor(
     mapa: MapLibreMap,
@@ -174,6 +179,7 @@ class App {
     this.panel = new PanelPunto(
       ui.panel,
       new DatosPunto(),
+      this.verificacion,
       this.capaPronostico.variable,
       (punto, celda) => {
         this.marca.mostrar(punto.lat, punto.lon, celda);
@@ -183,6 +189,9 @@ class App {
       },
       esCelular(),
     );
+    this.verificacion.alCambiar(() => {
+      this.dibujar();
+    });
     mapa.on('click', (evento) => {
       this.panel.fijarPunto(evento.lngLat.lat, evento.lngLat.lng, null);
       // En el celular, el panel plegado se abre con el punto elegido, en lugar de los selectores.
@@ -611,6 +620,16 @@ class App {
     return { capa, archivo, horasPaso: capaArchivo.horasPaso };
   }
 
+  /** El mapa muestra una variable y un modelo que mide la verificación: el aviso de confianza suma su número. */
+  private mapaUsaVerificacion(): boolean {
+    const visible = this.pronosticoVisible();
+    return (
+      visible !== null &&
+      visible.capa.variable === VARIABLE_VERIFICADA &&
+      DOMINIOS_VERIFICADOS.includes(visible.archivo.dominio)
+    );
+  }
+
   /** Problemas de cada fuente, para el aviso de arriba. */
   private problemas(): ProblemaFuente[] {
     const ahora = Date.now();
@@ -689,6 +708,8 @@ class App {
     }
 
     lista.push(...this.panel.problemas(ahora));
+    // La verificación se avisa solo mientras algo la muestra.
+    if (this.mapaUsaVerificacion() || this.panel.usaVerificacion()) lista.push(...this.verificacion.problemas(ahora));
     return lista;
   }
 
@@ -729,6 +750,7 @@ class App {
         ? null
         : corridaEnCurso(visible.archivo.horaCorrida, this.dominios.get(visible.archivo.dominio)?.enCurso ?? null);
 
+    if (this.mapaUsaVerificacion()) this.verificacion.pedir();
     const errorCapa = this.pronostico.error;
     const ultima = this.eje.pasos[indiceUltimaImagen(this.eje)] ?? null;
     dibujarEncabezado(this.ui.encabezado, {
@@ -747,6 +769,7 @@ class App {
         aviso:
           this.avisoPronostico ?? (errorCapa === null ? null : `No se pudo cargar la capa de pronóstico: ${errorCapa}`),
         enCurso,
+        verificacion: this.verificacion.datos,
       },
       sateliteCaido: this.errorGibs !== null,
       rayos: this.vistaRayos(paso),

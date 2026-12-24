@@ -1,5 +1,6 @@
 // Archivos que arma el trabajo programado del repositorio tiempogl-trabajos y
-// publica en el bucket R2 del sitio: los rayos del GLM y el WRF del SMN.
+// publica en el bucket R2 del sitio: los rayos del GLM, el WRF del SMN y la
+// verificación de los modelos en Rosario Aero.
 
 /** Dominio del bucket R2 con las capas extra. Las pruebas lo bloquean para simular la fuente caída. */
 export const HOST_DATOS = 'https://datos-tiempo.guillermoleale.com';
@@ -15,6 +16,11 @@ export function objeto(valor: unknown, que: string): Record<string, unknown> {
 export function numero(valor: unknown, que: string): number {
   if (typeof valor !== 'number' || !Number.isFinite(valor)) throw new Error(`${que}: no es un número`);
   return valor;
+}
+
+/** Un número, o null si el trabajo no lo pudo calcular. */
+export function numeroONulo(valor: unknown, que: string): number | null {
+  return valor === null ? null : numero(valor, que);
 }
 
 export function texto(valor: unknown, que: string): string {

@@ -182,6 +182,15 @@ export function nombreDominio(id: string): string {
   return buscarDominio(id)?.nombre ?? id;
 }
 
+/**
+ * Verificación de la Fase 8, etapa B: el trabajo programado mide el error de la
+ * temperatura de los modelos del panel en la estación Rosario Aero. El archivo
+ * publicado nombra cada modelo con el identificador de su dominio.
+ */
+export const VARIABLE_VERIFICADA: VariablePronostico = 'temperature_2m';
+export const ESTACION_VERIFICADA = 'Rosario Aero';
+export const DOMINIOS_VERIFICADOS: readonly string[] = MODELOS_PANEL.map((m) => m.dominios[VARIABLE_VERIFICADA].id);
+
 /** Punto fijo del panel numérico. El mapa arranca centrado acá. */
 export const PUNTO_FIJO = {
   nombre: 'Rosario',
@@ -219,6 +228,18 @@ export const REFRESCO_RAYOS_MS = 10 * 60_000;
  */
 export const RAYOS_VIEJOS_MS = 60 * 60_000;
 
+/**
+ * Cada cuánto se vuelve a pedir la verificación de Rosario Aero. El trabajo
+ * programado que la calcula corre dos veces por día (repositorio tiempogl-trabajos).
+ */
+export const REFRESCO_VERIFICACION_MS = 6 * 60 * 60_000;
+
+/**
+ * La verificación está vieja si el último cálculo tiene más de esto. El trabajo
+ * corre dos veces por día: dos días sin cálculo son cuatro corridas perdidas.
+ */
+export const VERIFICACION_VIEJA_MS = 2 * 24 * 60 * 60_000;
+
 /** Después de un pedido fallido, cuánto esperar antes de repetirlo. */
 export const REINTENTO_TRAS_ERROR_MS = 5 * 60_000;
 
@@ -234,8 +255,9 @@ export const ESPERA_ARCHIVO_MS = 60_000;
 /**
  * Cortes del aviso de confianza según el horizonte, en horas desde ahora: hasta
  * 48 h, de 2 a 5 días y más de 5 días. Son una regla del sitio, no una medida del
- * acierto de cada modelo (eso llega en la Fase 8). Más allá del segundo corte,
- * la precipitación se muestra como probabilidad.
+ * acierto de cada modelo. Lo medido es la verificación de Rosario Aero (Fase 8,
+ * etapa B), que el aviso suma con la temperatura. Más allá del segundo corte, la
+ * precipitación se muestra como probabilidad.
  */
 export const HORIZONTE_CORTO_H = 48;
 export const HORIZONTE_MEDIO_H = 120;

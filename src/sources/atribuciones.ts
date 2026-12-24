@@ -5,6 +5,8 @@ export const ENLACES = {
   openMeteo: 'https://open-meteo.com/',
   openMeteoTerminos: 'https://open-meteo.com/en/terms',
   openMeteoLicencia: 'https://open-meteo.com/en/licence',
+  /** Pronósticos pasados de Open-Meteo: la verificación de Rosario Aero. */
+  openMeteoAnteriores: 'https://open-meteo.com/en/docs/previous-runs-api',
   ccBy4: 'https://creativecommons.org/licenses/by/4.0/',
   gibs: 'https://nasa-gibs.github.io/gibs-api-docs/',
   openFreeMap: 'https://openfreemap.org/',
