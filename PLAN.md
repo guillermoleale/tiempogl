@@ -14,10 +14,12 @@ Región inicial: Rosario y alrededores. El diseño no debe impedir extenderlo a 
 
 Después de la versión 1, con los mismos datos: medir cuánto acierta cada modelo y armar un modelo propio que los combine (Fase 8).
 
+Después de la Fase 8: un pronóstico inmediato de las próximas horas, calculado desde las observaciones recientes (Fase 9).
+
 ## 2. Principios de diseño
 
-1. **Integrar, no modelar.** No se generan pronósticos propios. Se muestran fuentes existentes. Vale para toda la versión 1. El modelo propio llega en la Fase 8, aparte y rotulado.
-2. **Fiel a los datos.** Sin suavizados ni mezclas propias. Cada capa indica fuente, modelo, hora de corrida y hora de validez. La única mezcla propia es el modelo de la Fase 8, aparte y rotulado.
+1. **Integrar, no modelar.** No se generan pronósticos propios. Se muestran fuentes existentes. Vale para toda la versión 1. El modelo propio llega en la Fase 8 y el pronóstico inmediato en la Fase 9, cada uno aparte y rotulado.
+2. **Fiel a los datos.** Sin suavizados ni mezclas propias. Cada capa indica fuente, modelo, hora de corrida y hora de validez. Las únicas mezclas propias son el modelo de la Fase 8 y el pronóstico inmediato de la Fase 9, aparte y rotulados.
 3. **Observado y pronosticado nunca se confunden.** La línea de tiempo marca el corte en "ahora".
 4. **El horizonte se comunica.** A más horas, menos certeza, y la interfaz lo dice.
 5. **Sin backend en la versión 1.** Sitio estático. El backend es una fase opcional posterior.
@@ -121,6 +123,57 @@ Se decidió esperar. Para no perder las dos primeras filas haría falta un archi
 - ERA5: es otro modelo, no una medición.
 - Sin verificar: estaciones particulares (Weather Underground, Netatmo) y lluvia IMERG de NASA, que por lo que se sabe piden key o cuenta. INTA SIGA y radar, sin revisar.
 
+### Fuentes para la Fase 9
+
+Revisadas el 24/12/2026 entre las 22:10 y las 22:30 UTC, solo con lectura, con tormentas en la región: Sauce Viejo informaba tormenta. Las demoras son las de ese momento. Volver a verificarlas al empezar la Fase 9: la etapa A las mide con más casos.
+
+**Observaciones**
+
+| Fuente | Qué da | Demora medida | Pasado para el estudio | Licencia |
+|---|---|---|---|---|
+| Rayos del GLM de GOES-19 en AWS (`noaa-goes19`, `GLM-L2-LCFA`) | Cada rayo, con centro, hora y marca de calidad. Un archivo cada 20 s, de 0,36 MB | 0,5 min desde el comienzo del archivo hasta que está en el bucket (393 archivos; máximo 0,9 min) | En AWS desde 2018: GOES-16 hasta el 07/04/2025, el último día de su GLM en el bucket, y GOES-19 después. Una hora pesa de 54 a 89 MB: de 1,5 a 2 TB desde 2024 (`docs/spike.md`, punto 16). El archivador guarda desde el 23/12/2026 solo los rayos a menos de 100 km de alguna estación | Datos abiertos de NOAA, con atribución |
+| Rayos publicados por el trabajo (`rayos/` en R2) | Ventanas de 10 min de la región del WRF | Edad estimada de la última ventana publicada: mediana 12 min, 90 % 18 min, máximo 39 min. Sale de la hora de arranque de las 187 corridas programadas del 23/12 a las 12:56 UTC al 24/12 a las 22:10 UTC y de la regla de `trabajos/rayos.py`, que publica hasta la ventana que terminó 90 s antes de arrancar. Coincide con la única lectura directa: el índice generado a las 22:10:47 traía como última la ventana de 21:50 a 22:00. El cron es cada 10 min, pero entre dos corridas pasaron hasta 33 min, y faltaron unas 13 de 200 | R2 las borra al día | La del GLM |
+| ABI de GOES-19, disco completo cada 10 min (`noaa-goes19`, `ABI-L2-*F`) | Ver la tabla siguiente | De 10 a 12 min desde el comienzo del barrido; los vientos, de 20 a 40 min | En AWS: GOES-16 de 2017 a 2025 y GOES-19 desde 2024. Un disco de la banda 13 pesa 24 MB: hay que leer por rangos solo la región, como el WRF en la Fase 7. Falta medir cuánto baja | Datos abiertos de NOAA |
+| METAR, archivo del IEM | Rosario (SAAR) y Sauce Viejo (SAAV) cada hora, más los partes especiales: viento, ráfaga, tormenta (TS) y precipitación (RA, SHRA, TSRA, DZ) | El parte de las 22 UTC ya estaba a las 22:13 UTC. AWC, de NOAA, da la hora de recepción: lo recibió a los 4 min en SAAR y a los 12 min en SAAV | SAAR desde 2015; SAAV desde el 07/05/2025 | Dominio público; un pedido por segundo |
+| SMN, dato horario (`observaciones/datohorario{AAAAMMDD}.txt`) | Temperatura, humedad, presión y viento de 121 estaciones | El archivo de un día aparece después de que el día cierra: el del 24/12 no existía a las 22:13 UTC. No sirve en tiempo real | Desde 2018 | CC BY 2.5 AR |
+| SMN, tiempo presente (`observaciones/tiepre{AAAAMMDD}.txt`) | La última observación de 121 estaciones: los mismos valores del dato horario, más el estado del tiempo en palabras, como «Nublado con tormenta sin precipitación» o «Cubierto con lluvia». Suma estaciones sin METAR, como Junín | A las 22:27 UTC seguía con la de las 18:00. Si esa hora es la argentina, como en el dato horario, son las 21 UTC: más de 87 min | No se conoce un archivo: trae solo la última hora. El pasado de los valores está en el dato horario; el del estado del tiempo, no | CC BY 2.5 AR |
+
+**Productos de ABI útiles**
+
+| Producto | Qué da | Resolución | Por archivo | Demora |
+|---|---|---|---|---|
+| `ABI-L2-CMIPF`, banda 13 | Temperatura de brillo infrarroja: los topes fríos de las tormentas | 2 km | 24 MB | 10 min |
+| `ABI-L2-ACHAF` | Altura del tope de las nubes | 10 km | 1,6 MB | 12 min |
+| `ABI-L2-DSIF` | Índices de estabilidad, entre ellos CAPE, donde no hay nubes | 10 km | 3,9 MB | 12 min |
+| `ABI-L2-TPWF` | Agua precipitable, donde no hay nubes | 10 km | 1,1 MB | 10,5 min |
+| `ABI-L2-DMWF` | Viento según el desplazamiento de las nubes | vectores sueltos | 0,4 MB | De 20 a 40 min |
+| `ABI-L2-ACMF` | Máscara de nubes | 2 km | 25 MB | 10 min |
+
+- Los sectores de mesoescala (`ABI-L2-CMIPM`) se barren cada minuto y llegan en 0,3 min, pero NOAA los ubica donde los necesita: no se puede contar con ellos sobre la región.
+- La tasa de lluvia (`ABI-L2-RRQPEF`) sigue sin archivos: ninguno de las 20 a las 22 UTC del 24/12, como desde el 02/11/2026 (`docs/spike.md`, punto 15).
+
+**Radar: no se encontró radar abierto de la región**
+
+- El SMN muestra en `smn.gob.ar/radar` imágenes PNG de los radares de Paraná, Pergamino, Ezeiza, Córdoba y Anguil, y mosaicos. El mosaico de las 21:40 UTC se veía a las 22:17 UTC. Son imágenes: pasar colores a dBZ no es leer un dato.
+- En el registro de datos abiertos de AWS no apareció radar del SMN: solo el WRF. Los volúmenes del radar de Córdoba de la campaña RELAMPAGO (2018 y 2019) están en NCAR/EOL, por pedido: no sirven en tiempo real.
+- La lista de la página de datos abiertos del SMN aparece recién al aceptar sus términos, y en esta revisión no se aceptaron. Se mira al empezar la fase, junto con el INTA.
+- Sin radar y sin tasa de lluvia por satélite, no hay lluvia observada en grilla: la lluvia se observa solo en las estaciones.
+
+**Pronósticos de las fuentes, para la referencia de la compuerta**
+
+- Demora de la última corrida publicada el 24/12/2026, según `meta.json` y `wrf/ultimo.json`: WRF del SMN, 2 h 49 min; GFS (`ncep_gfs013`), 5,4 h; GEM, 5,8 h; ECMWF AIFS, 5,9 h; ECMWF IFS 9 km, 6,5 h; ECMWF IFS 0,25°, 8,8 h. A las 22:20 UTC, la corrida más nueva de ECMWF IFS era la de las 12 UTC: para las 23 a 04 UTC, un pronóstico a 11 a 16 h.
+- Con esas anticipaciones hay pasado de dos modelos: ECMWF IFS, en la API de corridas sueltas (corridas desde el 15/03/2024, con CAPE), y el WRF del SMN, en `smn-ar-wrf` (desde 2022, sin CAPE). La API de pronósticos pasados empieza a las 24 h. De GFS e ICON, la API de corridas sueltas guarda solo las recientes, y el archivador guarda de GFS solo la corrida de las 00 UTC.
+
+**Qué se pierde si se espera hasta la Fase 9**
+
+| Dato | ¿Se recupera después? | Para qué haría falta |
+|---|---|---|
+| Estado del tiempo en palabras, del tiempo presente del SMN | No: el archivo trae solo la última hora | Tormenta y lluvia en estaciones sin METAR |
+| Corridas de GFS e ICON, salvo la de GFS de las 00 UTC | No: se guardan solo las recientes | Sumarlos a la referencia de la compuerta |
+| Todo lo demás de estas tablas | Sí | |
+
+Por la regla de una fase por vez, no se adelanta nada. Para no perder las dos primeras filas haría falta sumarlas al archivador antes de la Fase 9.
+
 ## 4. Arquitectura
 
 ```
@@ -181,6 +234,14 @@ El almacenamiento es de archivos y pertenece al trabajo programado, no al sitio.
 - La clave de R2 del trabajo lee y escribe en `tiempogl` y en `tiempogl-crudo`. Va en los secretos de GitHub Actions, nunca en el código.
 - Una sola clave del crudo se reescribe: el registro de llamadas a Open-Meteo de cada día (`control/open-meteo/AAAA-MM-DD.json.gz`), que mantiene el total por debajo de 9.000 por día.
 - El crudo se guarda para rehacer el procesamiento sin volver a bajar, y por si una fuente retira su archivo.
+
+**Fase 9: pronóstico inmediato**
+
+- Lo calcula el trabajo de rayos de `tiempogl-trabajos`, en la misma corrida de cada 10 min, después de publicar la ventana. No suma un cron. El porqué, en la Fase 9.
+- Publica un JSON chico en el bucket `tiempogl`. El sitio lo lee de `https://datos-tiempo.guillermoleale.com`, con la dirección en `src/sources/trabajos.ts`.
+- El navegador no calcula: muestra lo publicado, descarta las ventanas que ya terminaron y lo oculta si las observaciones pasan el límite de antigüedad.
+- El METAR, el ABI y el tiempo presente del SMN los baja el trabajo. El sitio no los pide.
+- El crudo y los pares siguen las reglas de la Fase 8.
 
 ## 5. Fases
 
@@ -338,6 +399,119 @@ Empieza con la versión 1 publicada (Fase 6). No depende de la Fase 7. Antes no 
 
 CAPE no se verifica, porque no hay medición. Entra como dato de entrada para predecir tormentas.
 
+### Fase 9 (después de la Fase 8): pronóstico inmediato
+
+Empieza cuando la Fase 8 esté cerrada, con la etapa D hecha o descartada. Antes no se adelanta trabajo. No se mezcla con el cambio aparte de la animación. Fuentes y arquitectura en las secciones 3 y 4.
+
+**Objetivo:** proyectar las próximas horas desde lo que pasa ahora, con observaciones recientes. Es un cálculo propio y es distinto del modelo propio de la Fase 8: aquel combina pronósticos de modelos; este parte de lo observado. Se muestra aparte, con el rótulo «Pronóstico inmediato (experimental)», al lado de las fuentes y nunca en su lugar.
+
+**Variables y horizonte**
+
+| Variable | Evento | Dónde | Se observa con | Qué esperar |
+|---|---|---|---|---|
+| Rayos | Al menos un rayo del GLM a menos de 20 km de la estación en la ventana | Las 7 estaciones de la Fase 8 | GLM | La más prometedora: el GLM ve toda la región cada 20 s, y los sistemas organizados se mueven parejo |
+| Lluvia | Algún parte METAR de la ventana con precipitación en el cuerpo (DZ, RA, SHRA, TSRA, GR y otras) | Rosario Aero y Sauce Viejo, las únicas con METAR las 24 horas | METAR del IEM | Difícil: sin radar, la lluvia se observa en 2 puntos |
+
+- Ventanas de 1 h. El horizonte se cuenta desde la hora de las observaciones más nuevas que usa el cálculo: 0–1 h, 1–2 h, y así hasta 5–6 h. Se estudian las 6 y se muestran solo las que pasan la compuerta. Lo esperable, sin medir: los rayos, hasta 1 o 2 h; la lluvia, menos.
+- Cada valor es una probabilidad, no un sí o no, y se mide con el puntaje de Brier, como los eventos de la Fase 8.
+- Un rayo a menos de 20 km es, en la práctica, tormenta en la estación. Por eso la tormenta del METAR no va como variable aparte.
+- Va en estaciones y no en grilla, porque la referencia de modelos se puede armar en pocos puntos (ver la compuerta). Una capa en grilla se planifica aparte, solo si las estaciones pasan.
+- Quedan afuera temperatura y viento: la fase apunta a tormentas, y el viento de Rosario ya tiene el modelo propio de la Fase 8.
+
+**Datos de entrada.** Todos abiertos y sin key. Sus licencias permiten publicar lo calculado citando la fuente y no le imponen nada al código GPL: dominio público (IEM), datos abiertos de NOAA y CC BY 2.5 AR (SMN). Demoras medidas en la sección 3.
+
+- Rayos del GLM: las ventanas de 10 min que ya arma el trabajo de rayos, de toda la región. Es la entrada principal.
+- ABI de GOES-19: banda 13, altura del tope e índices de estabilidad, leídos por rangos solo en la región. Entran si los métodos con rayos no alcanzan.
+- METAR del IEM: el último parte de Rosario y Sauce Viejo.
+- SMN: el dato horario da el pasado de temperatura, humedad, presión y viento para estudiarlos como entrada. En vivo, esos valores salen del tiempo presente, con más de 80 min de demora. Su estado del tiempo en palabras entra solo si antes se archiva: sin pasado no se puede validar.
+- Radar: no se encontró radar abierto de la región. Sin radar, la lluvia se observa solo en las estaciones.
+- En el estudio, cada fuente entra solo si ya estaba publicada a la hora de la corrida, según su demora medida.
+
+**Dónde se calcula**
+
+En el trabajo de rayos de `tiempogl-trabajos`, en la misma corrida de cada 10 min, después de publicar la ventana. Publica un JSON chico en el bucket `tiempogl`. El navegador solo lo muestra. Por qué:
+
+- La demora la ponen las entradas, no el cálculo. Los rayos ya pasan por el cron del trabajo, y el ABI y el METAR también necesitan un trabajo que los recorte: un disco de la banda 13 pesa 24 MB. Calcular en el navegador sobre lo ya publicado usaría las mismas ventanas, con el mismo atraso.
+- Con un cron aparte, el atraso del cron se sumaría dos veces: el de la ventana de rayos y el del cálculo.
+- Un solo código: el método que valida la etapa A, en Python, es el mismo que publica. En el navegador habría que reescribirlo en TypeScript y probar que da lo mismo.
+- No se usa un trabajo que quede corriendo en bucle para esquivar el cron: cargaría a GitHub Actions mucho más que una corrida corta de cada 10 min.
+
+Cómo se maneja el atraso:
+
+- La validez se cuenta desde la hora de las observaciones, es decir, el fin de la última ventana de rayos, y no desde la corrida. Un atraso del cron no cambia qué ventana corresponde a cada horizonte: solo hace que las primeras ya hayan pasado cuando alguien las mira.
+- **Límite de antigüedad:** el sitio no muestra el pronóstico inmediato si su última ventana de rayos terminó hace más de 40 min. Es provisorio y sale de la estimación de la sección 3: la última ventana publicada llegó a 39 min (18 min en el 90 % del tiempo), y el sitio relee cada 10 min. La etapa A mide la edad real con `generado` y la última ventana de cada índice, y fija el límite antes de medir la compuerta. Queda en `src/config.ts`.
+- Cada entrada tiene su propio límite. Con una entrada vencida, el trabajo no calcula la variable que la usa, y el sitio avisa cuál falta.
+- La referencia de modelos de la compuerta usa la corrida publicada a la hora de las observaciones más el límite de antigüedad: la más nueva que podría ver quien mira, y la más difícil de ganarle.
+
+**Etapas.** Como en la Fase 8, cada una sirve sola. La B suma un mes en sombra antes de mostrar nada en el sitio.
+
+**Etapa A. Estudio con datos pasados.** Fuera del sitio, en `tiempogl-trabajos`.
+- Bajar el pasado del GLM desde el 01/02/2024, como el estudio de la Fase 8, recortado a 600 km de Rosario y guardado en el crudo. Entero pesaría de 1,5 a 2 TB. Antes de bajarlo se mide cuánto pesa leer por rangos solo el centro, la hora y la calidad de cada rayo, como el WRF en la Fase 7.
+- Referencias del pasado: METAR del IEM, que ya está en el crudo; corridas de ECMWF IFS de la API de corridas sueltas; y corridas del WRF del SMN, solo la lluvia de las primeras horas, leída por rangos.
+- ECMWF IFS se pide por estación y por corrida: con 4 corridas por día desde 03/2024, unos 28.000 pedidos para las 7 estaciones. Antes se mide su costo con `X-RateLimit-Cost`, y los pedidos van al registro de llamadas de la Fase 8, por debajo de 9.000 por día.
+- Medir la demora de cada fuente con más casos, y la de la corrida de rayos con todo su historial en GitHub.
+- Fijar antes de medir la compuerta: el límite de antigüedad, el radio del evento y cómo se trata un mes en que una referencia da Brier 0.
+- Probar los métodos de simple a complejo. Validar siempre hacia adelante: entrenar con el pasado y probar con el mes siguiente, con al menos 180 días de entrenamiento. Nunca partir los datos al azar.
+
+**Criterio de aceptación:** un informe dice, por variable y horizonte, si algún método pasa la compuerta y por cuánto frente a cada referencia.
+
+**Etapa B. Trabajo de publicación, primero en sombra.** Solo con las variables y horizontes que pasaron la compuerta.
+- El trabajo de rayos suma el cálculo y publica el JSON. Cada valor lleva su ventana de validez, su horizonte, la hora de las observaciones de cada entrada y si su horizonte pasa la compuerta.
+- Un mes en sombra: publica y el sitio todavía no lo muestra. Se mide en vivo el acierto contra las dos referencias y la edad real de las observaciones. Ese mes cuenta como un mes de prueba más: si pierde, esa variable y ese horizonte no pasan a la etapa C.
+- Reajuste semanal con los meses cerrados. Un horizonte que deja de pasar la compuerta deja de publicarse.
+
+**Criterio de aceptación:** una prueba recalcula un valor publicado desde los datos crudos, y otra comprueba que un horizonte que no pasa la compuerta no se publica.
+
+**Etapa C. Sitio.**
+- Una casilla «Pronóstico inmediato (experimental)», como la de los rayos, en el lado de pronóstico de la línea de tiempo. Arranca apagada. No reemplaza a ninguna capa ni es la opción por defecto.
+- En el mapa, un círculo de 20 km por estación con la probabilidad de la ventana que contiene la hora elegida, con un estilo distinto del de las capas de las fuentes.
+- En el panel de cada estación, debajo de la tabla de las fuentes, que no cambia, el bloque «Pronóstico inmediato (experimental) · cálculo de este sitio»: una fila por ventana, con la probabilidad.
+- Cada valor lleva método, datos de entrada, la hora de las observaciones de cada entrada y la ventana de validez. El bloque suma el período de entrenamiento, la hora del último reajuste y la mejora de cada horizonte frente a cada referencia, en promedio y en el peor mes.
+- Observado (satélite, rayos, METAR), pronosticado por las fuentes (modelos) y calculado por el sitio (modelo propio y pronóstico inmediato) se distinguen siempre, cada uno con su rótulo y su estilo.
+- Una ventana que ya terminó no se muestra. Con observaciones más viejas que el límite no se muestra nada, y el encabezado lo dice.
+- Aviso de fuentes: suma «Pronóstico inmediato (cálculo de este sitio)». Caída si no responde; vieja si sus observaciones pasan el límite. Dice qué entrada falta o está vieja. Se avisa solo mientras la casilla está prendida.
+- «Acerca de los datos»: sección «Pronóstico inmediato (experimental)», con entradas, licencias, demoras, método, compuerta y límite de antigüedad. También lo que no puede ver: no hay radar abierto, una tormenta que nace sin rayos previos y la lluvia lejos de las estaciones.
+- Horas internas en UTC; se muestran en hora de Córdoba.
+
+**Métodos.** De simple a complejo. Si dos empatan, queda el más simple.
+
+1. Persistencia: es la primera referencia.
+2. Distancia: la probabilidad sale de la distancia de la estación al rayo más cercano de la última hora, con una regresión logística ajustada en el entrenamiento. En la lluvia, suma si el último parte trae precipitación.
+3. Extrapolación de celdas: los rayos de cada ventana de 10 min se agrupan en celdas sobre una grilla de unos 10 km (`scipy.ndimage.label`). Cada celda se sigue entre ventanas, se estima su velocidad y se la mueve. La probabilidad sale de una regresión logística con la distancia de la estación a la celda movida, su cantidad de rayos y su tendencia.
+4. Flujo óptico sobre la densidad de rayos, con el método de Lucas-Kanade de pysteps. Solo si el 3 no pasa.
+5. Sumar el ABI, con los topes fríos y su enfriamiento, para las tormentas que nacen. Solo si el 3 y el 4 no alcanzan.
+
+Librerías:
+
+- scipy ya está en el estudio de la Fase 8 (BSD).
+- pysteps es BSD-3-Clause, pero instala OpenCV (`opencv-python`, Apache-2.0). Apache-2.0 es compatible con GPL v3 y no con GPL v2. `tiempogl-trabajos` es GPL-2.0-or-later: con OpenCV, el conjunto queda bajo GPL v3.
+- El sitio se distribuye bajo GPL v2 por las dependencias de Open-Meteo, así que no suma librerías Apache-2.0. Con el cálculo en el trabajo, no le hace falta ninguna.
+- Toda librería nueva se revisa con sus dependencias antes de sumarla.
+
+**Compuerta.** Una variable y un horizonte se muestran solo si el método le gana, en todos los meses de prueba de la validación hacia adelante, a las dos referencias:
+
+- **Persistencia:** que todo siga como ahora. En los rayos, probabilidad 1 si hubo un rayo a menos de 20 km en la última hora observada, y 0 si no. En la lluvia, 1 si el último parte trae precipitación.
+- **Mejor modelo de las fuentes para esa hora:** el modelo con menor Brier en el entrenamiento, entre los que tienen corridas pasadas en todos los meses de prueba. Hoy son dos: ECMWF IFS y el WRF del SMN (sección 3). Cada uno entra con la corrida que ya estaba publicada, según su demora medida. Su probabilidad sale como en la etapa A de la Fase 8: una regresión logística sobre su propio pronóstico de esa hora en la estación. En los rayos usa CAPE y lluvia, y el WRF, que no trae CAPE, solo lluvia. En la lluvia usa la lluvia de la hora.
+
+Cómo se mide el acierto:
+
+- En las dos variables, el puntaje de Brier: promedio de (probabilidad − observado)², con observado 1 si hubo evento y 0 si no. Va de 0 a 1. Más bajo es mejor.
+- Mejora de un mes: 1 − Brier del método / Brier de la referencia, en el mismo mes y sobre las mismas filas, contra cada referencia por separado.
+- Pasa si la mejora es positiva frente a las dos referencias en todos los meses de prueba.
+- **Un mes en que no se puede ganar.** Si una referencia da Brier 0 en un mes, como la persistencia en un mes sin eventos, nadie puede ganarle y la mejora no se puede calcular. Cómo se trata ese mes es una decisión abierta (sección 7). El informe dice cuántos eventos tuvo cada mes.
+- El informe suma la confiabilidad: si de las veces que el método dio cerca de 30 %, el evento pasó cerca del 30 % de las veces. No entra en la compuerta.
+
+**Criterio de aceptación de la fase**
+
+1. Una prueba automática, con un archivo de prueba, comprueba que el pronóstico inmediato no aparece:
+   - en una variable o un horizonte que no pasó la compuerta, aunque el archivo traiga valores;
+   - cuando sus observaciones son más viejas que el límite de antigüedad;
+   - en una ventana que ya terminó.
+2. Pasan la suite e2e completa, en escritorio y en celular, lint, test y build.
+3. Revisión en Chrome, local y en producción, en escritorio (1280×800) y en un marco de 390×844.
+
+Cierre: `docs/estado.md` actualizado y un commit por etapa, con el número de fase en el mensaje.
+
 ### Cambio aparte: animación del pronóstico con datos por zona
 
 No es una fase: va aparte, como la precarga de las horas siguientes del 22/12/2026. No depende de la Fase 8 ni se mezcla con su etapa A. Empieza con un plan aprobado y termina con su commit y con `docs/estado.md` actualizado.
@@ -435,6 +609,12 @@ Cierre: `docs/estado.md` actualizado y el commit del paso. La revisión en produ
 | Fase 8: condiciones del INA sin confirmar (las de SMN y OGIMET se confirmaron el 23/12/2026) | No poder publicar lo calculado con datos del INA | Confirmarlas antes de sumar el INA |
 | Fase 8: Open-Meteo retira o recorta sus archivos de pronósticos pasados | Se pierde la base del estudio | Guardar el crudo propio desde el primer día de la Fase 8 |
 | Animación del pronóstico: bloques del WRF publicados como archivos sueltos | Unos 5,5 millones de escrituras por mes en R2, más que el millón del plan gratis | Bloques más grandes, o un archivo por hora con índice, leído por rangos. Se decide en el plan del cambio |
+| Fase 9: GitHub atrasa o saltea corridas programadas | Observaciones viejas: el 24/12, entre dos corridas de rayos pasaron hasta 33 min | Se calcula en la corrida de rayos, sin cron nuevo. La validez se cuenta desde la hora de las observaciones, y el sitio lo oculta pasado el límite de antigüedad |
+| Fase 9: sin radar abierto ni tasa de lluvia por satélite | La lluvia se observa en 2 estaciones. Es la variable más floja | La compuerta decide. Si aparece radar abierto, se planifica aparte |
+| Fase 9: pocos rayos en los meses fríos | Con pocos eventos, ganar o perder un mes es casi azar, y la regla de todos los meses puede dejar afuera todos los horizontes. En un mes sin eventos, la persistencia da Brier 0 y nadie puede ganarle | La regla no se afloja. El informe dice cuántos eventos tuvo cada mes. El mes sin eventos queda como decisión abierta (sección 7) |
+| Fase 9: el pasado del GLM pesa de 1,5 a 2 TB desde 2024 | Bajada larga para el estudio | Leer por rangos solo las variables de los rayos y recortar la región. Medirlo antes de bajar todo |
+| Fase 9: GOES-East pasó de GOES-16 a GOES-19 en abril de 2025 (el GLM de GOES-16 termina el 07/04/2025 en el bucket) | Cambia el instrumento en medio del estudio | Anotar de qué satélite es cada mes y mirar si el acierto cambia en el corte |
+| Fase 9: hay corridas pasadas solo de ECMWF IFS y del WRF del SMN | La compuerta compara contra menos modelos de los que muestra el sitio | Decirlo en el informe y en «Acerca». Un modelo entra a la referencia cuando tiene corridas en todos los meses de prueba |
 
 **Plan B para las capas de pronóstico:** pedir a la API por punto una grilla regular sobre la región (la API acepta varias coordenadas por llamada) y dibujarla en el navegador como capa interpolada. Menos resolución, sin dependencia GPL.
 
@@ -457,6 +637,7 @@ Cierre: `docs/estado.md` actualizado y el commit del paso. La revisión en produ
 - **Modelo por defecto:** ECMWF IFS (`ecmwf_ifs`). GFS queda como alternativa en el selector del mapa, con un dominio por variable (`ncep_gfs013` o `ncep_gfs025`). ICON queda fuera del mapa porque la librería 0.3.4 no lee sus archivos de S3; sigue en la comparación del panel numérico.
 - **Modelo propio:** primero la versión 1 según este plan, sin modelar. Después, con los mismos datos, verificación y modelo propio (Fase 8). Variables: temperatura, lluvia, tormentas, viento y ráfagas. Lo observado sale de varias fuentes, no solo de Rosario Aero. Decidido el 22/12/2026: se anota y se sigue con la Fase 4, sin juntar datos antes.
 - **Licencias de las fuentes de la Fase 8**, revisadas el 23/12/2026 (`docs/spike.md`, punto 16): el SMN licencia todos sus contenidos bajo CC BY 2.5 AR, según sus términos y condiciones; los partes SYNOP de OGIMET son del servicio de cada país, acá el SMN. Se pueden publicar resultados calculados con esos datos, citando las fuentes.
+- **Pronóstico inmediato:** se suma como Fase 9, después de la Fase 8. Decidido el 24/12/2026. Es la segunda excepción a «no se generan pronósticos», con las mismas condiciones que el modelo propio: rotulado, al lado de las fuentes y nunca en su lugar, con método, datos de entrada y período. Se escribe en el plan y no se adelanta.
 
 ### Consecuencias del dominio
 
@@ -467,6 +648,7 @@ Cierre: `docs/estado.md` actualizado y el commit del paso. La revisión en produ
 ### Abiertas
 
 1. **Condiciones de uso del INA.** Sin verificar. La etapa A de la Fase 8 no usó el INA. Se confirman si una etapa siguiente lo suma.
+2. **Fase 9: el mes en que una referencia da Brier 0.** Pasa con la persistencia en un mes sin eventos: nadie puede ganarle y la mejora no se puede calcular. Opciones: el mes no cuenta; cuenta como perdido, y entonces un mes así deja afuera la variable; o los meses con pocos eventos se juntan en tramos más largos. Se decide antes de medir la compuerta de la etapa A.
 
 ## 8. Cómo trabajarlo con Claude Code
 

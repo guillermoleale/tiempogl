@@ -6,12 +6,12 @@ Sitio web estático de pronóstico del tiempo y seguimiento de tormentas. El pla
 
 - Trabajar una fase de `PLAN.md` por vez. No adelantar trabajo de fases siguientes.
 - Empezar cada fase proponiendo un plan y esperar aprobación.
-- No se generan ni se corrigen pronósticos. Solo se muestran datos de las fuentes. La única excepción es el modelo propio de la Fase 8 de `PLAN.md`: no se adelanta y va aparte.
+- No se generan ni se corrigen pronósticos. Solo se muestran datos de las fuentes. Hay dos excepciones, cada una en su fase de `PLAN.md`: el modelo propio de la Fase 8 y el pronóstico inmediato de la Fase 9. No se adelantan y van aparte.
 - No suavizar, promediar ni mezclar fuentes sin que esté pedido en el plan.
 - Toda capa y todo número mostrado lleva fuente, modelo, hora de corrida y hora de validez.
-- Observado y pronosticado se distinguen siempre en la interfaz.
-- Desde la Fase 8, un cálculo propio se rotula como tal, se muestra al lado de las fuentes y nunca en su lugar, y lleva método, datos de entrada y período.
-- El sitio no tiene backend, base de datos, cookies, analítica de terceros ni publicidad. Desde la Fase 7, un trabajo programado aparte, en el repositorio público `tiempogl-trabajos`, publica archivos estáticos que el sitio lee. Ese trabajo no genera ni corrige pronósticos: copia o recorta datos de las fuentes.
+- Observado, pronosticado por las fuentes y calculado por el sitio se distinguen siempre en la interfaz.
+- Desde la Fase 8, un cálculo propio se rotula como tal, se muestra al lado de las fuentes y nunca en su lugar, y lleva método, datos de entrada y período. En el pronóstico inmediato de la Fase 9, la hora de las observaciones de entrada ocupa el lugar de la hora de corrida, y no se muestra si esas observaciones pasan el límite de antigüedad de `PLAN.md`.
+- El sitio no tiene backend, base de datos, cookies, analítica de terceros ni publicidad. Desde la Fase 7, un trabajo programado aparte, en el repositorio público `tiempogl-trabajos`, publica archivos estáticos que el sitio lee. Ese trabajo copia o recorta datos de las fuentes. No genera ni corrige pronósticos, salvo las dos excepciones de arriba.
 - Sin API keys en el código. Las fuentes de la versión 1 no las requieren. La clave de R2 del trabajo programado va en los secretos de GitHub de `tiempogl-trabajos`, nunca en el código.
 
 ## Stack
