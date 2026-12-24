@@ -284,6 +284,49 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
      - INA: sin verificar. Queda fuera de la etapa A.
      - Conclusión: se pueden publicar resultados calculados con estos datos, citando las fuentes. Nada frena la etapa B.
 
+17. **Fase 8, etapa A: lo que mostraron los datos.** Medido el 23 y el 24/12/2026 con todo lo bajado, del 01/02/2024 al 22/12/2026.
+   - **Dato horario del SMN.**
+     - Es de ancho fijo y en latin-1: fecha en las columnas 1 a 8, hora en 9 a 14, temperatura en 15 a 20, viento en 39 a 43 y nombre de la estación desde la 44. El formato de 2024 es igual al de 2026.
+     - La hora es la oficial argentina (UTC−3). Control: la temperatura del SMN es igual al grupo 1sTTT del SYNOP de la misma hora UTC en las 9.592 horas comparadas.
+   - **Lluvia en los SYNOP de la región.**
+     - El indicador iR dice dónde va la lluvia: 0, en las secciones 1 y 3; 1, solo en la 1; 2, solo en la 3; 3, no llovió; 4, no se observó.
+     - A las 12 UTC, la sección 1 trae la lluvia de 24 h y la sección 3 trae la de 6 h solo si llovió en esas 6 h. Si el parte trae solo la de 24 h, en las 6 h no llovió.
+     - Control: 639 partes de las 12 UTC traen solo la de 24 h y tienen las tres de 6 h anteriores. La de 24 h es igual a la suma en 555, cierra dentro del redondeo del código RRR en otros 69 y no cierra en 15. Sale de `python -m estudio controles`.
+     - El mensaje del commit `1cc34c5` de `tiempogl-trabajos` dice «En Rosario, de 80 partes». Esos 80 partes eran de todas las estaciones bajadas en ese momento, no solo de Rosario.
+     - Venado Tuerto, Marcos Juárez y Gualeguaychú cierran de noche: casi nunca dan la lluvia de las 06 UTC, y a las 12 UTC dan la de 12 h en la sección 3. Marcos Juárez dio la de 6 h de las 06 UTC en 182 días.
+     - 15 partes marcan mal el comienzo de la sección 5, con `55` o `5555`. En uno de ellos, el grupo nacional `61322` se leía como lluvia.
+     - 35 partes de las 00, 06 o 18 UTC tienen iR 0 o 1 pero no traen grupo de lluvia. Quedan sin dato.
+   - **METAR en el IEM.**
+     - Sauce Viejo empieza el 07/05/2025. Un pedido de junio de 2024 volvió vacío. Paraná y Gualeguaychú empiezan el 08/09/2025, sin partes todo el día.
+     - En los partes no hay grupos TEMPO ni BECMG, y hay un solo NOSIG.
+     - Ventanas de 6 h con partes en al menos 5 horas distintas: Rosario 4.220, con 312 tormentas y 149 ráfagas de 50 km/h o más; Sauce Viejo 2.368, con 165 tormentas y 114 ráfagas.
+   - **Pronósticos pasados de Open-Meteo: qué trae cada modelo.** Corrige el punto 16, que miró Rosario en unos pocos meses. Porcentaje de horas con dato en todo el período pedido de cada modelo, promedio de las estaciones:
+
+     | Modelo | En Open-Meteo | Desde | Días | Horas con dato y faltantes |
+     |---|---|---|---|---|
+     | ECMWF IFS 0,25° | `ecmwf_ifs025` | 02/2024 | 1 a 7 | 99 a 100 %; sin ráfagas ni CAPE |
+     | ECMWF IFS 9 km | `ecmwf_ifs` | 10/2025 | 1 a 7 | 92 a 100 %; sin ráfagas ni CAPE |
+     | ECMWF AIFS | `ecmwf_aifs025_single` | 02/2025 | 1 a 7 | 91 a 93 %; sin ráfagas ni CAPE |
+     | GFS | `gfs_global` | 02/2024 | 1 a 7 | 100 % |
+     | ICON | `icon_global` | 02/2024 | 1 a 6 | 100 %; sin CAPE |
+     | GEM | `gem_global` | 02/2024 | 1 a 7 | 98 a 100 %; CAPE en el 45 a 63 % de las horas en los días 1 a 6, y en el 1 % en el día 7 |
+     | JMA | `jma_gsm` | 02/2024 | 1 a 7 | 99 a 100 %; sin ráfagas ni CAPE |
+     | ARPEGE | `meteofrance_arpege_world` | 02/2024 | 1 a 3 | 100 %; viento y ráfagas solo desde el 07/08/2026 (13 % de las horas) |
+     | UKMO 10 km | `ukmo_global_deterministic_10km` | 10/2024 | 1 a 6 | 73 a 98 %, según la variable y el día |
+     | CMA | `cma_grapes_global` | 02/2024 | 1 a 7 | 89 a 93 % en los días 1 a 4, y 51 a 52 % en los días 5 a 7 |
+
+   - **CMA, temperatura fuera de rango.** En los días 1 a 4, CMA trae temperaturas a 2 m de −21 a −63 °C en las 7 estaciones: de 2.604 a 3.108 horas según el día, desde el 16/04/2024 a las 23 UTC hasta el 02/05/2024 a las 10 UTC en el día 1 y hasta el 05/05/2024 a las 10 UTC en el día 4. Los días 5 a 7 no las tienen. El estudio las usa como vienen. Sin esas horas, el EMA de CMA del día 1 baja de 3,03 a 1,92 °C. Sale de `python -m estudio controles`, con un rango posible de −20 a 50 °C. No hay otros pronósticos fuera de rango, salvo 5 ráfagas apenas negativas de GFS y ARPEGE.
+     - Prueba aparte del 24/12/2026, no repetible con los comandos del estudio: con las horas de CMA de los días 1 a 4 entre el 16/04/2024 a las 22 UTC y el 01/05/2024 a las 11 UTC más N días tomadas como sin dato, la compuerta dio lo mismo en todas las variables y días. Cambiaron solo los pliegues de temperatura de junio a agosto de 2024.
+   - **Viento observado.** Sauce Viejo informa 117 km/h el 19/07/2024 a las 20 UTC, con modelos de 23 km/h. Es una sola hora y queda como viene.
+   - **Lluvia negativa en los pronósticos.** JMA trae lluvia negativa en el 0,9 % de sus horas, hasta −0,08 mm, y 1.427 sumas de 6 h negativas, hasta −0,48 mm. ECMWF IFS 0,25° y ECMWF AIFS, en menos del 0,06 % de sus horas, hasta −0,07 mm. CMA, en 144 horas (0,016 %), pero llega a −9,2 mm en una hora y a −27,6 mm en 6 h. ARPEGE, en una hora. Sale de `python -m estudio controles`.
+   - **La bajada desde GitHub Actions.**
+     - Open-Meteo: desde GitHub, uno de cada dos pedidos se cortaba al abrir la conexión SSL. En la corrida del 23/12 de las 20:27 UTC se cortaron 12 pedidos, de a 180 s cada uno: 36 de sus 42 minutos. No hubo respuestas 429. Los reintentos de esos cortes no se anotaban en el registro de llamadas. Se pasó a 180 s de espera, sin reintentos, y el consumo se anota antes de cada pedido. Un pedido cortado queda anotado aunque Open-Meteo no lo haya recibido: el registro cuenta de más, nunca de menos.
+     - Desde la Mac, la conexión SSL tarda 0,8 s y un pedido de un año, de 5 a 11 s. El 23/12 a las 21:11 UTC se apagó la corrida programada en GitHub y lo que faltaba se bajó desde la Mac, con el mismo código y el mismo registro de llamadas.
+     - El 24/12 a las 00 UTC, desde la Mac, cinco pedidos de un año seguidos no respondieron en 180 s y el siguiente dio 429 con el motivo «Too many concurrent requests», con un solo pedido en curso de este lado. No es el límite por día, por hora ni por minuto: es el de pedidos simultáneos, y lo más probable es que Open-Meteo siguiera procesando los pedidos que no respondieron. Una prueba de 1 llamada cada 10 minutos dio 429 hasta las 00:40 UTC, no respondió a las 00:51 ni a la 01:02, y respondió a la 01:12. Lo mismo pasó en el resto de la bajada: los pedidos de un año de GEM, JMA y ARPEGE no respondían en 180 s la primera vez y sí en una corrida siguiente, y una vez más llegó el 429 después de cinco cortes. La bajada terminó a las 03:52 UTC del 24/12, con 6.295 llamadas anotadas ese día.
+     - Una corrida llegó al límite de 55 min sin anotar su consumo. El registro del 23/12 se corrigió a mano a 7.200 llamadas: 5.709 bajadas y 1.500 de margen.
+     - OGIMET tardó cerca de 1 min por mes de una estación, con cortes. Desde la Mac, 1,4 s. Las observaciones del SMN y de OGIMET se bajaron desde la Mac, con el mismo código y las mismas claves de cada archivo.
+     - Algunos archivos del SMN se escribieron dos veces, desde GitHub y desde la Mac: el mismo contenido, con otra hora de bajada en los metadatos.
+
 ## URLs confirmadas
 
 | Uso | URL |

@@ -163,23 +163,23 @@ docs/
 
 El sitio sigue estático. La verificación y el modelo propio los calcula un trabajo programado fuera del sitio:
 
-- GitHub Actions con `schedule`, una vez por día, en un repositorio aparte. `publicar.yml` se dispara con cualquier push: en este repositorio, los commits de datos desplegarían el sitio todos los días y cargarían el historial que se va a hacer público.
-- Python, con pandas y scikit-learn. El stack de arriba es el del sitio.
-- Publica JSON chicos en un segundo proyecto de Cloudflare Pages, con CORS. El sitio los lee con `fetch`. La URL vive en `src/sources/`.
+- GitHub Actions con `schedule`, en el repositorio público `tiempogl-trabajos`, el mismo de la Fase 7. `publicar.yml` se dispara con cualquier push: en este repositorio, los commits de datos desplegarían el sitio todos los días y cargarían el historial que se va a hacer público.
+- Python, con pandas, pyarrow y scipy. Sin scikit-learn: los métodos de la etapa A son mínimos cuadrados no negativos y regresiones logísticas chicas, y scipy alcanza. El stack de arriba es el del sitio.
+- Desde la etapa B, publica JSON chicos en el bucket R2 `tiempogl`, el de la Fase 7, que el sitio lee de `https://datos-tiempo.guillermoleale.com`. No hace falta un segundo proyecto de Pages. La URL vive en `src/sources/trabajos.ts`.
 - La interfaz suma una tercera categoría: observado, pronóstico de una fuente y cálculo propio. Un cálculo propio lleva método, datos de entrada y período.
 
 El almacenamiento es de archivos y pertenece al trabajo programado, no al sitio. No hay base de datos: las series solo se agregan y se leen en tanda.
 
-| Nivel | Qué guarda | Regla |
-|---|---|---|
-| Crudo | Lo bajado de cada fuente, tal como vino, con fuente, modelo, horizonte y hora de bajada | No se reescribe nunca. Un archivo por día |
-| Pares | Pronóstico contra observación, alineados en UTC | Se regenera desde el crudo |
-| Resultados | Errores, pesos y los JSON que lee el sitio | Se regeneran desde los pares |
+| Nivel | Qué guarda | Dónde | Regla |
+|---|---|---|---|
+| Crudo | Lo bajado de cada fuente, tal como vino, comprimido con gzip, con la hora de bajada en los metadatos | Bucket R2 privado `tiempogl-crudo` | No se reescribe nunca. El archivador guarda un archivo por fuente y por día; la bajada del pasado, uno por modelo, estación y año |
+| Pares | Pronóstico contra observación, alineados en UTC, en Parquet | Copia local de quien corre el estudio | Se regenera desde el crudo |
+| Resultados | Errores, compuerta y, desde la etapa B, los JSON que lee el sitio | `resultados/` de `tiempogl-trabajos`; los JSON, en el bucket `tiempogl` | Se regeneran desde los pares |
 
-- Formato Parquet, un archivo por día. Se consulta como una sola tabla con pandas o DuckDB, sin servidor.
-- Primero en el repositorio de datos: como los archivos no se reescriben, el historial no se infla. Estimado: decenas de MB por año con 7 estaciones y 9 modelos.
-- Si crece, o para la etapa D, en un bucket de Cloudflare R2 de la misma cuenta. Su token va en los secretos de GitHub Actions, nunca en el código.
-- Los rayos del GLM no se copian: pesan más de 1 GB por día y NOAA los conserva. Se guarda el resumen por estación y por hora.
+- El archivador (`trabajos/archivo.py`, cada 6 h) guarda lo que después no se recupera: los rayos, las observaciones de los días cerrados, la corrida de 00 UTC de GFS y la probabilidad de lluvia de ECMWF que muestra el panel.
+- Los rayos del GLM no se copian enteros: pesan más de 1 GB por día y NOAA los conserva. Se guardan las ventanas de 10 min ya publicadas, recortadas a los rayos a menos de 100 km de alguna estación.
+- La clave de R2 del trabajo lee y escribe en `tiempogl` y en `tiempogl-crudo`. Va en los secretos de GitHub Actions, nunca en el código.
+- Una sola clave del crudo se reescribe: el registro de llamadas a Open-Meteo de cada día (`control/open-meteo/AAAA-MM-DD.json.gz`), que mantiene el total por debajo de 9.000 por día.
 - El crudo se guarda para rehacer el procesamiento sin volver a bajar, y por si una fuente retira su archivo.
 
 ## 5. Fases
@@ -385,7 +385,7 @@ No es una fase: va aparte, como la precarga de las horas siguientes del 22/12/20
 | Fase 8: la lluvia observada es floja, un pluviómetro por estación cada 6 h | El modelo propio de lluvia aprende de pocos datos y puede no mejorar nada | Tratarla como probabilidad. Sumar estaciones del INA si se confirma el acceso. La compuerta de la etapa A decide |
 | Fase 8: pocos casos de tormenta, de 60 a 75 días por año en Rosario | Probabilidades poco confiables | Sumar rayos del GLM y varias estaciones. La compuerta decide |
 | Fase 8: los modelos de las fuentes cambian de versión | Los pesos ajustados dejan de valer | Reajuste semanal, validación hacia adelante y retiro automático si no pasa la compuerta |
-| Fase 8: licencias y condiciones de SMN, OGIMET e INA sin confirmar | No poder publicar lo calculado con esos datos | Confirmarlas antes de la etapa B |
+| Fase 8: condiciones del INA sin confirmar (las de SMN y OGIMET se confirmaron el 23/12/2026) | No poder publicar lo calculado con datos del INA | Confirmarlas antes de sumar el INA |
 | Fase 8: Open-Meteo retira o recorta sus archivos de pronósticos pasados | Se pierde la base del estudio | Guardar el crudo propio desde el primer día de la Fase 8 |
 | Animación del pronóstico: bloques del WRF publicados como archivos sueltos | Unos 5,5 millones de escrituras por mes en R2, más que el millón del plan gratis | Bloques más grandes, o un archivo por hora con índice, leído por rangos. Se decide en el plan del cambio |
 
@@ -409,6 +409,7 @@ No es una fase: va aparte, como la precarga de las horas siguientes del 22/12/20
 - **Nombre visible:** «Mapa del tiempo». Decidido en la Fase 6.
 - **Modelo por defecto:** ECMWF IFS (`ecmwf_ifs`). GFS queda como alternativa en el selector del mapa, con un dominio por variable (`ncep_gfs013` o `ncep_gfs025`). ICON queda fuera del mapa porque la librería 0.3.4 no lee sus archivos de S3; sigue en la comparación del panel numérico.
 - **Modelo propio:** primero la versión 1 según este plan, sin modelar. Después, con los mismos datos, verificación y modelo propio (Fase 8). Variables: temperatura, lluvia, tormentas, viento y ráfagas. Lo observado sale de varias fuentes, no solo de Rosario Aero. Decidido el 22/12/2026: se anota y se sigue con la Fase 4, sin juntar datos antes.
+- **Licencias de las fuentes de la Fase 8**, revisadas el 23/12/2026 (`docs/spike.md`, punto 16): el SMN licencia todos sus contenidos bajo CC BY 2.5 AR, según sus términos y condiciones; los partes SYNOP de OGIMET son del servicio de cada país, acá el SMN. Se pueden publicar resultados calculados con esos datos, citando las fuentes.
 
 ### Consecuencias del dominio
 
@@ -418,8 +419,7 @@ No es una fase: va aparte, como la precarga de las horas siguientes del 22/12/20
 
 ### Abiertas
 
-1. **Licencia del dato horario del SMN.** La política del SMN dice CC BY 2.5 AR, pero la ficha del dataset no trae licencia. Se confirma al empezar la Fase 8.
-2. **Condiciones de uso de OGIMET y del INA.** Se confirman al empezar la Fase 8.
+1. **Condiciones de uso del INA.** Sin verificar. La etapa A de la Fase 8 no usó el INA. Se confirman si una etapa siguiente lo suma.
 
 ## 8. Cómo trabajarlo con Claude Code
 

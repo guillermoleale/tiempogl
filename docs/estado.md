@@ -2,6 +2,33 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 8, etapa A: estudio con datos pasados · cerrada el 24/12/2026
+
+**Criterio de aceptación cumplido:** [`docs/fase8-etapa-a.md`](fase8-etapa-a.md) dice, por variable y día de anticipación, si algún método pasa la compuerta y por cuánto. El viento pasa en los 7 días: regresión con pesos no negativos en los días 1 a 3 y promedio simple en los días 4 a 7. Temperatura, lluvia, ráfagas y tormentas no pasan en ningún día.
+
+Plan aprobado el 23/12: la etapa A más un archivador diario. Las etapas B y C se planean después de este informe. La D queda afuera. Esta etapa no genera pronósticos ni toca el sitio: las combinaciones de modelos se calculan solo en el estudio, para medirlas.
+
+**Arquitectura.** El código está en [tiempogl-trabajos](https://github.com/guillermoleale/tiempogl-trabajos): `trabajos/archivo.py` y `trabajos/pasado.py` bajan, y `estudio/` arma los pares y mide. Lo crudo va al bucket R2 privado `tiempogl-crudo`, tal como vino de cada fuente. La clave de R2 del trabajo programado suma ese bucket; sigue en el llavero de la Mac y en los secretos del repositorio de trabajos. El estudio usa pandas, pyarrow y scipy, sin scikit-learn. PLAN.md registra estos cambios.
+
+### Tramos
+
+- **1. Fuentes y licencias** (`f476895`): `docs/spike.md`, punto 16. Se pueden publicar resultados calculados con estos datos, citando las fuentes. Queda sin confirmar el INA, que esta etapa no usa.
+- **2. Archivador diario** (`trabajos/archivo.py`, `e60e230`): corre a las 00:40, 06:40, 12:40 y 18:40 UTC. Guarda lo que después no se recupera: los rayos del GLM a menos de 100 km de alguna estación, las observaciones de los días cerrados, la corrida de las 00 UTC de GFS de 16 días y la probabilidad de lluvia de ECMWF. Las corridas del 23/12 a las 16:52 y 18:44 UTC y del 24/12 a las 00:50 UTC terminaron bien.
+- **3. Bajada del pasado** (`trabajos/pasado.py`): del 01/02/2024 al 22/12/2026, en las 7 estaciones. Open-Meteo: 10 modelos, días 1 a 7, 196 archivos. SMN: 1.056 archivos; OGIMET: 245; IEM: 3. El archivador suma los días siguientes. Las llamadas a Open-Meteo se anotan antes de cada pedido y no pasan de 9.000 por día UTC. Empezó en GitHub Actions; desde GitHub, uno de cada dos pedidos a Open-Meteo se cortaba al abrir la conexión, y lo que faltaba se bajó desde la Mac, con el mismo código (`docs/spike.md`, punto 17). `.github/workflows/pasado.yml` se borró al terminar.
+- **4. Pares en UTC** (`estudio/pares.py`): una tabla por variable: temperatura y viento por hora; lluvia, ráfaga y tormenta en ventanas de 6 h.
+- **5. Estudio** (`estudio/evaluar.py`, `estudio/metodos.py`): error de cada modelo por día y hora, cinco métodos de simple a complejo, validación hacia adelante por mes y compuerta.
+- **6. Informe** (`docs/fase8-etapa-a.md`): resultados en `resultados/etapa-a/` de `tiempogl-trabajos`, commit `b7afbd1`. `python -m estudio controles` recalcula cada número de los datos que cita el informe.
+
+### Validación
+
+Tres revisiones aparte, cada una hecha por otro agente:
+
+- **Error de cada modelo:** recalculado desde lo crudo con un programa propio. Coinciden las 38 filas de temperatura y viento de los días 1 y 5 de `modelos.csv`. En 200 filas al azar de los pares de temperatura y de viento coinciden la observación y cada modelo.
+- **Métodos, pliegues y compuerta:** programados de nuevo a partir del texto del informe, sin ver el código del estudio. Coinciden los 434 pliegues de temperatura y viento, y las 140 filas de la compuerta recalculadas desde `pliegues.csv`. Esta revisión encontró que una estación sin entrenamiento entraba sin corregir en los promedios y dejaba sin resultado a la regresión. Ahora una estación entra al mes de prueba solo si tiene entrenamiento (`0d6a5a1`).
+- **Texto contra código:** el borrador del informe, leído contra el código del estudio. Encontró 2 contradicciones y 11 imprecisiones, corregidas antes del cierre.
+
+Pruebas en `tiempogl-trabajos`: 70 con pytest, sin red.
+
 ## Fase 7: capas extra · cerrada el 23/12/2026
 
 **Criterio de aceptación cumplido:** los rayos se ven en el lado observado con su fuente y su ventana, avisan si están viejos, y `tests/test_recuento.py` recuenta una ventana publicada desde los archivos del GLM. El WRF se elige en el selector del mapa y muestra lluvia y temperatura hora por hora, con corrida y validez; `tests/test_wrf_publicado.py` compara las celdas publicadas contra el NetCDF original del SMN. La suite e2e completa pasa en escritorio y en celular (ver tramo 2: la única falla fue un 404 de GIBS, y al repetirla pasó).
