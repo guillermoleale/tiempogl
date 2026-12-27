@@ -2,6 +2,36 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 8, etapa D: capa propia en el mapa · cerrada el 27/12/2026
+
+**Criterio de aceptación cumplido:** en tiempogl-trabajos, `tests/test_propio_mapa_publicado.py` (con red) comprueba que, en Rosario Aero, el valor de cada uno de los 9 modelos leído de los archivos de grilla de S3 es igual al de la API de corridas sueltas, y que la celda publicada de Rosario Aero da lo mismo que la fórmula del panel con los valores de la API (diferencias de 0,003 a 0,012 km/h). `tests/test_propio_mapa.py::test_un_dia_que_no_pasa_la_compuerta_de_traslado_no_se_publica` (sin red) comprueba que un día que no pasa la compuerta de traslado no trae archivos. En el sitio, `e2e/propio-mapa.spec.ts` comprueba que la capa propia no es la de entrada, que no dibuja nada en los días que no pasan, a otras horas ni fuera de la zona, y que las capas de viento de ECMWF IFS y GFS andan.
+
+Plan aprobado el 24/12. El 27/12, el tramo 1 frenó por su regla: los días 1 a 3 no pasan la compuerta de traslado. Se siguió solo con los días 4 a 7. Es la misma excepción a «no se generan pronósticos» que la etapa C: va rotulado «Modelo propio (experimental)» y «Cálculo propio», al lado de las fuentes, y nunca es el modelo de entrada.
+
+**Qué dibuja.** El viento medio a 10 m del modelo propio sobre la zona de las 7 estaciones (Rosario Aero, Sauce Viejo, Paraná, Venado Tuerto, Marcos Juárez, Junín y Gualeguaychú), con unos 25 km de margen: 43 × 35 celdas de 0,1°, con el centro de una celda sobre Rosario Aero. Cada celda toma, de cada modelo, el valor de su celda más cercana, sin mezclar celdas, y aplica la fórmula del panel para ese día. Solo a las 00, 06, 12 y 18 UTC, las horas que traen los 9 modelos. Fuera de la zona no hay valor.
+
+### Tramos
+
+- **1. Compuerta de traslado** (`estudio/ajuste.py` en tiempogl-trabajos): para cada mes de prueba, los pesos ajustados en Rosario Aero, aplicados en las otras 6 estaciones, contra el mejor modelo solo de esas estaciones. Días 1 a 3: le ganan en 23, 28 y 28 de 30 meses, con peores meses de −1,87 %, −0,74 % y −2,11 %: no pasan. Días 4 a 7: 30 de 30, con mejoras medias del 5,9 % al 9,3 %.
+- **2. Trabajo** (`fc20647` en tiempogl-trabajos):
+  - `trabajos/propio_mapa.py`, en los mismos flujos que `propio.py` (cada 6 h y después del ajuste del lunes). Lee de `openmeteo.s3.amazonaws.com` la última corrida completa de cada modelo, solo el rectángulo de la zona, con un lector propio de rangos HTTP para `omfiles` 1.2.0 (GPL-2.0). Publica en el bucket `tiempogl` un archivo por hora en `propio/mapa/AAAA/MM/DD/HHMMZ/` con el formato del WRF en grados, y el índice `propio/mapa/ultimo.json` al final. Si no cambió ninguna corrida de entrada ni el ajuste, no publica.
+  - La compuerta de traslado entra en cada día del ajuste semanal (`traslado`, `enMapa`). Un día con `enMapa: false` no trae archivos.
+  - Primera publicación, el 27/12 a las 21:14 UTC, con el ajuste nuevo (entrenamiento del 28/09 al 26/12): 10 horas, de los días 4 a 6. El día 7 no tiene horas: alguna entrada no llega.
+  - Falta la regla de R2 que borra `propio/mapa/` a los 3 días, como las de `rayos/` y `wrf/`: ni la clave del trabajo ni el token de Cloudflare pueden cambiar las reglas del bucket. Cada publicación ocupa unos 20 KB.
+- **3. Sitio:**
+  - Capa «Viento» en el mapa, la última del selector. ECMWF IFS y GFS 0,13° la dibujan con la librería, que calcula la velocidad desde u y v: sus `latest.json` no listan `wind_speed_10m`. El WRF dice que no la trae.
+  - «Modelo propio (experimental)», cuarta opción del selector de modelos. Con otra capa, dice que solo calcula el viento. Con el viento, dibuja la grilla con el protocolo `propio://`, con el mismo código que el WRF (`src/layers/rejillas.ts`, que reemplaza a `wrf.ts`), y la escala de Open-Meteo.
+  - Encabezado con la etiqueta «Cálculo propio», el día de anticipación, el método, el período de ajuste, las corridas de entrada y la hora de publicación. Plegados, los modelos y las compuertas. En las horas sin valor dice por qué: otra hora UTC, un día que no pasa la compuerta de traslado o la de Rosario Aero, más allá del día 7 o un ajuste vencido.
+  - El eje del modelo propio tiene todas las horas de los 7 días; solo se piden y se precargan las publicadas. `src/sources/propio-mapa.ts` lee el índice; la dirección sigue solo en `src/sources/trabajos.ts`. Atribución propia en los créditos del mapa.
+  - Aviso de fuentes: «viento en el mapa» dentro de «Modelo propio», caída si el índice no responde y vieja con más de 12 h, como el panel. El panel, en otro punto o con la capa propia, dice que muestra el modelo propio solo en Rosario Aero.
+  - «Acerca de los datos»: sección «En el mapa» dentro de la del modelo propio, y el viento de ECMWF y GFS en la de capas.
+- **4. Pruebas:**
+  - En tiempogl-trabajos: 110 con pytest, sin red. Con red, las 9 de S3 contra la API y la de la celda publicada contra la fórmula del panel.
+  - En el sitio, Vitest: 209 pruebas en 27 archivos. Suman la grilla en grados, la lectura del índice, las URLs y los motivos de las horas sin valor.
+  - `e2e/propio-mapa.spec.ts`: 6 de 6 en escritorio y celular. Suite e2e completa, en escritorio y celular: 85 pasaron y 3 se saltearon a propósito (son solo del celular). Después, con el arreglo de la hora de carpeta y «Acerca», las del modelo propio y «Acerca» pasaron 8 de 8. Lint y compilación pasan.
+- **Revisado en Chrome** contra el servidor local, con el índice y los archivos reales de las 21:14 UTC: la capa propia no es la de entrada; a las 12 UTC del 30/12 dibuja el rectángulo celda por celda, con el encabezado completo, y el valor de la capa en el punto del panel (3,79 m/s) es el de su celda en el archivo publicado. Una hora después, en el día 2 y al final del día 7, el encabezado dice por qué no hay valor. En un marco de 500 px de ancho, el encabezado plegado ocupa 188 px. La revisión encontró un error que las pruebas no veían: el índice trae la publicación con segundos y la carpeta solo con minutos, así que el encabezado quedaba corto y la precarga se cancelaba. Ahora la hora de corrida sale de la carpeta, y la prueba e2e publica con segundos y comprueba la precarga. Con la red de ese momento, las capas de ECMWF IFS y GFS tardaron de 25 a 60 s en cargar a unas 70 h, con el viento y con la temperatura: el viento lee dos componentes y tarda algo más.
+- **Fuentes:** `docs/spike.md`, punto 19: los modelos de entrada en los archivos de S3, la lectura lenta y cómo se resolvió, y el viento por componentes.
+
 ## Fase 8, etapa C: modelo propio por punto · cerrada el 24/12/2026
 
 **Criterio de aceptación cumplido:** `tests/test_ajuste.py::test_un_dia_que_deja_de_pasar_la_compuerta_no_se_publica`, en tiempogl-trabajos, corre el ajuste con datos sintéticos en los que un día deja de ganarle al mejor modelo solo en un mes. Ese día queda con `pasa: false` y la publicación no trae sus horas. Del lado del sitio, `e2e/propio.spec.ts` sirve un archivo con los días 4 a 7 fuera de la compuerta pero con horas y valores para los 7 días: el panel muestra solo los días 1 a 3. El sitio decide con la compuerta, no con las horas que trae el archivo.

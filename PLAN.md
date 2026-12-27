@@ -385,7 +385,9 @@ Empieza con la versión 1 publicada (Fase 6). No depende de la Fase 7. Antes no 
 **Etapa D (opcional). Capa propia en el mapa.**
 - Solo si la etapa C mostró mejora. La librería de capas dibuja un archivo por capa y no combina modelos: hay que generar tiles propios, con el mismo molde que la Fase 7.
 - Camino previsto: aplicar a la grilla del día las correcciones ajustadas en las estaciones. Así no hacen falta grillas pasadas, que S3 borra a los 7 días.
-- Se planifica aparte.
+- Plan aprobado el 24/12/2026, acotado a los días 4 a 7 el 27/12/2026: el viento a 10 m sobre la zona de las 7 estaciones, en una grilla de 0,1°, solo a las 00, 06, 12 y 18 UTC. Un día se dibuja solo si pasa la compuerta de la etapa C y, además, la de traslado: los pesos de Rosario Aero, aplicados en las otras 6 estaciones, le ganan al mejor modelo solo en todos los meses. Es una opción más del selector de modelos, con la capa Viento, nunca la de entrada.
+
+**Criterio de aceptación:** una prueba comprueba que, en Rosario Aero, cada entrada leída de S3 es igual a la de la API y que la celda publicada da lo mismo que la fórmula del panel. Otra, que un día que no pasa la compuerta de traslado no se publica. Y otra, en el sitio, que la capa no dibuja nada en los días que no pasan ni fuera de la zona, que no es la de entrada y que las capas de viento de ECMWF IFS y GFS andan.
 
 **Qué producto y qué esperar por variable**
 

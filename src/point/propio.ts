@@ -114,7 +114,7 @@ function rotuloCorrida(t: number): string {
  * Corridas agrupadas, con la de la mayoría al final como «el resto»:
  * «GEM 24/12 00 UTC; el resto 24/12 06 UTC», o «todas del 24/12 06 UTC».
  */
-function textoCorridas(pares: readonly { readonly modelo: string; readonly corrida: Date }[]): string {
+export function textoCorridas(pares: readonly { readonly modelo: string; readonly corrida: Date }[]): string {
   const porCorrida = new Map<number, string[]>();
   for (const e of pares) {
     const lista = porCorrida.get(e.corrida.getTime()) ?? [];

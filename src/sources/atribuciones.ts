@@ -34,6 +34,12 @@ export const ATRIBUCION_OPEN_METEO = `Pronóstico: <a href="${ENLACES.openMeteo}
  */
 export const ATRIBUCION_WRF = `Pronóstico: <a href="${ENLACES.smnWrf}">SMN</a> · WRF 4 km (<a href="${ENLACES.ccBy25Ar}">CC BY 2.5 AR</a>), copiado por este sitio`;
 
+/**
+ * Atribución de la capa del modelo propio en el mapa: es un cálculo de este sitio
+ * con los pronósticos de Open-Meteo, que pide un enlace junto a sus datos.
+ */
+export const ATRIBUCION_PROPIO = `Modelo propio: cálculo de este sitio con pronósticos de <a href="${ENLACES.openMeteo}">Open-Meteo.com</a> (<a href="${ENLACES.ccBy4}">CC BY 4.0</a>)`;
+
 /** Atribución de los rayos en el mapa. NOAA pide atribución y que un dato recortado no se presente como original. */
 export const ATRIBUCION_GLM = `Rayos: <a href="${ENLACES.noaaGoes}">NOAA</a> · GOES-19 GLM, recortados por región en este sitio`;
 

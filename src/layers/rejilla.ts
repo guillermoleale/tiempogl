@@ -1,8 +1,11 @@
-// Grilla de un archivo del WRF que publica el trabajo programado: formato
+// Grilla de un archivo que publica el trabajo programado: formato
 // «tiempogl-rejilla-1», descrito al comienzo de trabajos/wrf.py en el
 // repositorio tiempogl-trabajos. Una cabecera JSON con la grilla y la proyección,
 // y un entero de 16 bits por celda, fila por fila de sur a norte. Primero van los
 // bytes bajos de todas las celdas y después los altos.
+//
+// Dos grillas: la del WRF del SMN, en Lambert conforme y en metros, y la del
+// modelo propio, en grados de latitud y longitud (`proyeccion.tipo` «latlon»).
 //
 // Todo se lee en la grilla original, celda por celda: un punto toma el valor de
 // la celda que lo contiene, sin interpolar con las vecinas.
@@ -21,22 +24,41 @@ export interface CabeceraRejilla {
   /** Columnas (oeste a este) y filas (sur a norte). */
   readonly nx: number;
   readonly ny: number;
-  /** Centro de la primera celda y paso, en metros de la proyección. */
+  /**
+   * Centro de la primera celda y paso: en metros de la proyección (Lambert), o
+   * en grados de longitud (x) y latitud (y).
+   */
   readonly x0: number;
   readonly y0: number;
   readonly dx: number;
   readonly dy: number;
-  readonly proyeccion: ProyeccionLambert;
+  /** Lambert conforme, o null si la grilla está en grados. */
+  readonly proyeccion: ProyeccionLambert | null;
   /** Cada celda guarda el valor multiplicado por este número: 100 son centésimas. */
   readonly divisor: number;
   /** Entero que marca una celda sin dato. */
   readonly sinDato: number;
 }
 
+/** Paso entre grados y las coordenadas de la grilla. */
+export interface Plano {
+  /** Coordenadas [x, y] de la grilla de un punto en grados. */
+  readonly aPlano: (lat: number, lon: number) => [number, number];
+  /** Grados [lat, lon] de un punto de la grilla. */
+  readonly aGrados: (x: number, y: number) => [number, number];
+}
+
+const PLANO_GRADOS: Plano = {
+  aPlano: (lat, lon) => [lon, lat],
+  aGrados: (x, y) => [y, x],
+};
+
 export interface Rejilla {
   readonly cabecera: CabeceraRejilla;
   readonly enteros: Int16Array;
-  readonly lambert: Lambert;
+  readonly plano: Plano;
+  /** La proyección, si la grilla está en Lambert: el dibujo de los tiles usa sus partes. */
+  readonly lambert: Lambert | null;
 }
 
 /** Columna y fila de una celda. */
@@ -45,17 +67,27 @@ export interface Celda {
   readonly j: number;
 }
 
-function leerCabecera(datos: unknown): CabeceraRejilla {
-  const o = objeto(datos, 'cabecera del WRF');
-  if (o['formato'] !== FORMATO) throw new Error(`formato del WRF no reconocido: ${String(o['formato'])}`);
-  const p = objeto(o['proyeccion'], 'proyección');
-  if (p['tipo'] !== 'lambert_conformal_conic') throw new Error('el WRF no viene en Lambert conforme');
+function leerProyeccion(valor: unknown): ProyeccionLambert | null {
+  const p = objeto(valor, 'proyección');
+  if (p['tipo'] === 'latlon') return null;
+  if (p['tipo'] !== 'lambert_conformal_conic') throw new Error(`proyección no reconocida: ${String(p['tipo'])}`);
   const paralelos = p['paralelos'];
   if (!Array.isArray(paralelos) || paralelos.length !== 2) throw new Error('paralelos: no son dos');
+  return {
+    paralelos: [numero(paralelos[0], 'paralelo 1'), numero(paralelos[1], 'paralelo 2')],
+    meridianoCentral: numero(p['meridianoCentral'], 'meridiano central'),
+    latitudOrigen: numero(p['latitudOrigen'], 'latitud de origen'),
+    radioTierra: numero(p['radioTierra'], 'radio de la Tierra'),
+  };
+}
+
+function leerCabecera(datos: unknown): CabeceraRejilla {
+  const o = objeto(datos, 'cabecera de la grilla');
+  if (o['formato'] !== FORMATO) throw new Error(`formato de grilla no reconocido: ${String(o['formato'])}`);
   const escala = numero(o['escala'], 'escala');
   const divisor = Math.round(1 / escala);
   if (divisor < 1 || Math.abs(divisor * escala - 1) > 1e-9)
-    throw new Error(`escala del WRF no reconocida: ${String(escala)}`);
+    throw new Error(`escala de la grilla no reconocida: ${String(escala)}`);
   const nx = numero(o['nx'], 'nx');
   const ny = numero(o['ny'], 'ny');
   if (!Number.isInteger(nx) || !Number.isInteger(ny) || nx < 1 || ny < 1)
@@ -71,12 +103,7 @@ function leerCabecera(datos: unknown): CabeceraRejilla {
     y0: numero(o['y0'], 'y0'),
     dx: numero(o['dx'], 'dx'),
     dy: numero(o['dy'], 'dy'),
-    proyeccion: {
-      paralelos: [numero(paralelos[0], 'paralelo 1'), numero(paralelos[1], 'paralelo 2')],
-      meridianoCentral: numero(p['meridianoCentral'], 'meridiano central'),
-      latitudOrigen: numero(p['latitudOrigen'], 'latitud de origen'),
-      radioTierra: numero(p['radioTierra'], 'radio de la Tierra'),
-    },
+    proyeccion: leerProyeccion(o['proyeccion']),
     divisor,
     sinDato: numero(o['sinDato'], 'sinDato'),
   };
@@ -84,23 +111,28 @@ function leerCabecera(datos: unknown): CabeceraRejilla {
 
 /** Lee un archivo ya descomprimido. Lanza un error si no tiene la forma esperada. */
 export function leerRejilla(bytes: Uint8Array): Rejilla {
-  if (bytes.length < 4) throw new Error('archivo del WRF vacío');
+  if (bytes.length < 4) throw new Error('archivo de grilla vacío');
   const largo = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, true);
   const cabecera = leerCabecera(JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + largo))));
   const n = cabecera.nx * cabecera.ny;
   const datos = bytes.subarray(4 + largo);
   if (datos.length !== 2 * n) {
-    throw new Error(`el WRF trae ${String(datos.length)} bytes de datos en lugar de ${String(2 * n)}`);
+    throw new Error(`la grilla trae ${String(datos.length)} bytes de datos en lugar de ${String(2 * n)}`);
   }
   const enteros = new Int16Array(n);
   for (let k = 0; k < n; k++) enteros[k] = (datos[k] ?? 0) | ((datos[n + k] ?? 0) << 8);
-  return { cabecera, enteros, lambert: crearLambert(cabecera.proyeccion) };
+  const lambert = cabecera.proyeccion === null ? null : crearLambert(cabecera.proyeccion);
+  const plano: Plano =
+    lambert === null
+      ? PLANO_GRADOS
+      : { aPlano: (lat, lon) => lambert.aMetros(lat, lon), aGrados: (x, y) => lambert.aGrados(x, y) };
+  return { cabecera, enteros, plano, lambert };
 }
 
 /** Celda que contiene un punto, o null si cae fuera de la grilla. */
 export function celdaEn(r: Rejilla, lat: number, lon: number): Celda | null {
   const { nx, ny, x0, y0, dx, dy } = r.cabecera;
-  const [x, y] = r.lambert.aMetros(lat, lon);
+  const [x, y] = r.plano.aPlano(lat, lon);
   const i = Math.round((x - x0) / dx);
   const j = Math.round((y - y0) / dy);
   return i < 0 || i >= nx || j < 0 || j >= ny ? null : { i, j };
@@ -127,7 +159,7 @@ export function contornoCelda(r: Rejilla, celda: Celda): ContornoCelda {
     [oeste, sur],
   ];
   return esquinas.map(([x, y]) => {
-    const [lat, lon] = r.lambert.aGrados(x, y);
+    const [lat, lon] = r.plano.aGrados(x, y);
     return [lon, lat] as const;
   });
 }
@@ -145,7 +177,7 @@ export function limitesRejilla(r: Rejilla): [number, number, number, number] {
   let este = -Infinity;
   let norte = -Infinity;
   const sumar = (x: number, y: number): void => {
-    const [lat, lon] = r.lambert.aGrados(x, y);
+    const [lat, lon] = r.plano.aGrados(x, y);
     oeste = Math.min(oeste, lon);
     este = Math.max(este, lon);
     sur = Math.min(sur, lat);
@@ -196,9 +228,26 @@ export function dibujarTile(
   tam: number,
 ): Uint32Array<ArrayBuffer> {
   const { nx, ny, x0, y0, dx, dy } = r.cabecera;
-  const { lambert, enteros } = r;
+  const { enteros, lambert } = r;
   const pixeles = new Uint32Array(tam * tam);
   const total = tam * 2 ** z;
+  const latitud = (f: number): number =>
+    (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y * tam + f + 0.5)) / total))) * 180) / Math.PI;
+  if (lambert === null) {
+    // Grilla en grados: la columna sale de la longitud del píxel y la fila, de su latitud.
+    const columnas = new Int32Array(tam);
+    for (let c = 0; c < tam; c++) columnas[c] = Math.round((((x * tam + c + 0.5) / total) * 360 - 180 - x0) / dx);
+    for (let f = 0; f < tam; f++) {
+      const j = Math.round((latitud(f) - y0) / dy);
+      if (j < 0 || j >= ny) continue;
+      for (let c = 0; c < tam; c++) {
+        const i = columnas[c] ?? -1;
+        if (i < 0 || i >= nx) continue;
+        pixeles[f * tam + c] = colores[(enteros[j * nx + i] ?? 0) + 32768] ?? 0;
+      }
+    }
+    return pixeles;
+  }
   const senos = new Float64Array(tam);
   const cosenos = new Float64Array(tam);
   for (let c = 0; c < tam; c++) {
@@ -207,8 +256,7 @@ export function dibujarTile(
     cosenos[c] = Math.cos(theta);
   }
   for (let f = 0; f < tam; f++) {
-    const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y * tam + f + 0.5)) / total))) * 180) / Math.PI;
-    const rho = lambert.rho(lat);
+    const rho = lambert.rho(latitud(f));
     const fila = f * tam;
     for (let c = 0; c < tam; c++) {
       const i = Math.round((rho * (senos[c] ?? 0) - x0) / dx);

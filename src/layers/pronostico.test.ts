@@ -63,27 +63,34 @@ describe('capas de pronóstico', () => {
     expect(CAPAS_PRONOSTICO.map((c) => c.variable)).not.toContain('precipitation_probability');
   });
 
-  it('el viento va último en el panel, en km/h, y no está en el mapa', () => {
+  it('el viento va último en el panel y en el mapa, en km/h, y sale de las componentes u y v', () => {
     const viento = CAPAS_PANEL.at(-1);
     expect(viento?.variable).toBe('wind_speed_10m');
     expect(viento?.unidadesDatos).toBe('m/s');
     expect(viento?.unidades).toBe('km/h');
     expect(viento?.aUnidadMostrada(3.23)).toBe(12);
-    expect(CAPAS_PRONOSTICO.map((c) => c.variable)).not.toContain('wind_speed_10m');
-    // El viento del panel sale de los mismos dominios que el resto de cada modelo; el de GFS, del de 0,13°.
-    expect(MODELOS_PANEL.map((m) => (esSinDato(m.vientoPanel) ? null : m.vientoPanel.id))).toEqual([
-      'ecmwf_ifs',
-      'ncep_gfs013',
-      'dwd_icon',
+    expect(CAPAS_PRONOSTICO.at(-1)).toBe(viento);
+    expect(viento?.calculadaCon).toEqual(['wind_u_component_10m', 'wind_v_component_10m']);
+    // Las pestañas del panel no cambian: la probabilidad sigue antes del viento.
+    expect(CAPAS_PANEL.map((c) => c.id)).toEqual([
+      'precipitacion',
+      'nubosidad',
+      'cape',
+      'rafagas',
+      'temperatura',
+      'probabilidad',
+      'viento',
     ]);
+    // El viento del panel sale de los mismos dominios que el resto de cada modelo; el de GFS, del de 0,13°.
+    expect(MODELOS_PANEL.map((m) => m.dominios.wind_speed_10m.id)).toEqual(['ecmwf_ifs', 'ncep_gfs013', 'dwd_icon']);
   });
 
   it('ECMWF y GFS tienen un ensamble para la probabilidad de lluvia; el WRF llega a 72 h y no lo necesita', () => {
-    expect(MODELOS.map((m) => m.ensambleMapa?.id ?? null)).toEqual(['ecmwf_ifs025_ensemble', 'ncep_gefs05', null]);
+    expect(MODELOS.map((m) => m.ensambleMapa?.id ?? null)).toEqual(['ecmwf_ifs025_ensemble', 'ncep_gefs05', null, null]);
   });
 
-  it('el mapa tiene ECMWF, GFS y el WRF del SMN; el panel, ECMWF, GFS e ICON', () => {
-    expect(MODELOS.map((m) => m.id)).toEqual(['ecmwf_ifs', 'gfs', 'wrf_smn']);
+  it('el mapa tiene ECMWF, GFS, el WRF del SMN y el modelo propio; el panel, ECMWF, GFS e ICON', () => {
+    expect(MODELOS.map((m) => m.id)).toEqual(['ecmwf_ifs', 'gfs', 'wrf_smn', 'propio']);
     expect(MODELOS_PANEL.map((m) => m.id)).toEqual(['ecmwf_ifs', 'gfs', 'icon']);
   });
 
@@ -95,5 +102,14 @@ describe('capas de pronóstico', () => {
     for (const modelo of MODELOS_PANEL) {
       for (const dominio of Object.values(modelo.dominios)) expect(dominio.proveedor).toBe('open-meteo');
     }
+  });
+
+  it('el modelo propio del mapa es un solo dominio, del trabajo programado, y nunca es el de entrada', () => {
+    const propio = MODELOS.find((m) => m.id === 'propio');
+    expect(new Set(Object.values(propio?.dominios ?? {}).map((d) => `${d.id} ${d.proveedor}`))).toEqual(
+      new Set(['propio_mapa propio']),
+    );
+    expect(MODELOS[0].id).toBe('ecmwf_ifs');
+    expect(esSinDato(propio?.probabilidadPanel ?? { motivo: '' })).toBe(true);
   });
 });

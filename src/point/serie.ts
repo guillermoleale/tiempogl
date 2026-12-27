@@ -35,7 +35,6 @@ export function dominiosDeVariable(
 /** De qué dominio sale una variable del panel en un modelo, o por qué no hay dato. */
 export function dominioDelPanel(modelo: ModeloPronostico, variable: VariablePanel): Dominio | SinDato {
   if (variable === 'precipitation_probability') return modelo.probabilidadPanel;
-  if (variable === 'wind_speed_10m') return modelo.vientoPanel;
   return modelo.dominios[variable];
 }
 
@@ -52,7 +51,6 @@ export function variablesPorDominio(modelos: readonly ModeloPronostico[]): Map<s
       agregar(dominio, variable);
     }
     if (!esSinDato(modelo.probabilidadPanel)) agregar(modelo.probabilidadPanel, 'precipitation_probability');
-    if (!esSinDato(modelo.vientoPanel)) agregar(modelo.vientoPanel, 'wind_speed_10m');
   }
   return resultado;
 }

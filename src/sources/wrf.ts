@@ -6,9 +6,8 @@
 // Las carpetas siguen el orden de las de Open-Meteo:
 // `wrf/AAAA/MM/DD/HHMMZ/AAAA-MM-DDTHHMM/{variable}.gz`.
 
-import { ESPERA_ARCHIVO_MS } from '../config';
 import type { MetadatosCorrida } from './openmeteo';
-import { pedirBytes, pedirJson } from './red';
+import { pedirJson } from './red';
 import { HOST_DATOS, hora, lista, objeto, texto } from './trabajos';
 
 const CARPETA = `${HOST_DATOS}/wrf`;
@@ -61,16 +60,4 @@ export function leerUrlArchivoWrf(url: string): { horaCorrida: Date; horaValidez
     horaCorrida: new Date(Date.UTC(ca, cm - 1, cd, ch, cmin)),
     horaValidez: new Date(Date.UTC(va, vm - 1, vd, vh, vmin)),
   };
-}
-
-/** Archivo de una variable dentro de la carpeta de una hora. */
-export function urlDatosWrf(urlArchivo: string, variable: string): string {
-  return `${urlArchivo}/${variable}.gz`;
-}
-
-/** Baja el archivo de una variable y lo descomprime. Se corta con `senal`. */
-export async function pedirDatosWrf(url: string, senal?: AbortSignal): Promise<Uint8Array> {
-  const comprimido = await pedirBytes(url, senal === undefined ? {} : { signal: senal }, ESPERA_ARCHIVO_MS);
-  const flujo = new Blob([comprimido]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Uint8Array(await new Response(flujo).arrayBuffer());
 }

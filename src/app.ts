@@ -2,6 +2,7 @@ import type { MapLibreMap } from 'maplibre-gl';
 import {
   buscarDominio,
   type Dominio,
+  DOMINIO_PROPIO_MAPA,
   DOMINIOS_VERIFICADOS,
   ESPERA_PRONOSTICO_MS,
   HORAS_PRECARGA,
@@ -23,6 +24,7 @@ import {
   type IdFuente,
   imagenVieja,
   type ProblemaFuente,
+  propioViejo,
   rayosViejos,
 } from './estado/fuentes';
 import {
@@ -52,6 +54,7 @@ import { DatosVerificacion } from './point/verificacion';
 import { type EscalaGibs, horaDeUrlTile, pedirEscala, pedirHorasPublicadas } from './sources/gibs';
 import { leerUrlArchivo, pedirCorridas, urlArchivo } from './sources/corridas';
 import type { MetadatosCorrida } from './sources/openmeteo';
+import { indicePropioMapa, type IndicePropioMapa, motivoSinMapa } from './sources/propio-mapa';
 import {
   buscarVentana,
   finUltimaVentana,
@@ -102,7 +105,24 @@ interface CapaEfectiva {
 
 /** Fuente del aviso de fuentes a la que pertenecen los archivos de un dominio. */
 function fuenteDeDominio(dominio: Dominio): IdFuente {
-  return dominio.proveedor === 'smn' ? 'wrf' : 's3';
+  switch (dominio.proveedor) {
+    case 'smn':
+      return 'wrf';
+    case 'propio':
+      return 'propio';
+    case 'open-meteo':
+      return 's3';
+  }
+}
+
+/**
+ * La corrida trae la variable de la capa, o las variables con que la librería
+ * la calcula (el viento, de sus componentes u y v). Sin lista de variables, no
+ * se afirma nada.
+ */
+function corridaTraeCapa(meta: MetadatosCorrida, capa: CapaPanel): boolean {
+  if (meta.variables.length === 0 || meta.variables.includes(capa.variable)) return true;
+  return capa.calculadaCon !== undefined && capa.calculadaCon.every((v) => meta.variables.includes(v));
 }
 
 function elemento(id: string): HTMLElement {
@@ -508,9 +528,22 @@ class App {
       this.avisoPronostico = error === null ? null : `No se pudieron leer las horas de ${dominio.nombre}: ${error}.`;
       return null;
     }
-    if (meta.variables.length > 0 && !meta.variables.includes(capa.variable)) {
+    const propio = indicePropioMapa(meta);
+    if (dominio.proveedor === 'propio' && !meta.variables.includes(capa.variable)) {
+      this.avisoPronostico = `El ${dominio.nombre.replace(/^M/, 'm')} solo calcula el viento: elegí la capa Viento.`;
+      return null;
+    }
+    if (!corridaTraeCapa(meta, capa)) {
       this.avisoPronostico = `La corrida de ${dominio.nombre} no trae ${capa.nombre}.`;
       return null;
+    }
+    if (propio !== null) {
+      // Solo hay archivo en las horas publicadas: el resto dice por qué no.
+      const motivo = motivoSinMapa(propio, paso.hora);
+      if (motivo !== null) {
+        this.avisoPronostico = motivo;
+        return null;
+      }
     }
     if (efectiva.ensamble && !meta.horasValidez.some((h) => h.getTime() === paso.hora.getTime())) {
       // El eje sigue las horas del modelo elegido; el ensamble puede tener pasos más largos o terminar antes.
@@ -595,10 +628,12 @@ class App {
       this.precarga.cancelar(null);
       return;
     }
+    // El modelo propio tiene archivo solo en las horas publicadas, no en todas las del eje.
+    const propio = indicePropioMapa(meta);
     const horas = horasParaPrecargar(
       this.eje.pasos.filter((p) => p.tipo === 'pronostico').map((p) => p.hora),
       archivo.horaValidez,
-      meta.horasValidez,
+      propio === null ? meta.horasValidez : propio.horas.map((h) => h.hora),
       (hora) => {
         const efectiva = this.capaEfectiva({ tipo: 'pronostico', hora });
         return efectiva.dominio.id === archivo.dominio && efectiva.capa.variable === capaArchivo.variable;
@@ -632,6 +667,12 @@ class App {
       visible.capa.variable === VARIABLE_VERIFICADA &&
       DOMINIOS_VERIFICADOS.includes(visible.archivo.dominio)
     );
+  }
+
+  /** Índice del modelo propio en el mapa, si ya se leyó. */
+  private indicePropio(): IndicePropioMapa | null {
+    const meta = this.dominios.get(DOMINIO_PROPIO_MAPA)?.meta ?? null;
+    return meta === null ? null : indicePropioMapa(meta);
   }
 
   /** Problemas de cada fuente, para el aviso de arriba. */
@@ -688,17 +729,29 @@ class App {
       const estado = this.dominios.get(dominio.id);
       if (estado === undefined) continue;
       const fuente = fuenteDeDominio(dominio);
+      const esPropio = dominio.proveedor === 'propio';
+      const parte = esPropio ? 'viento en el mapa' : dominio.nombre;
       if (estado.error !== null) {
-        lista.push({ fuente, estado: 'caida', parte: dominio.nombre, detalle: estado.error });
+        lista.push({ fuente, estado: 'caida', parte, detalle: estado.error });
         continue;
       }
       const meta = estado.meta;
-      if (meta?.modificada != null && corridaVieja(ahora, meta.modificada, dominio.horasEntreCorridas * HORA_MS)) {
+      const modificada = meta?.modificada ?? null;
+      if (meta === null || modificada === null) continue;
+      // El modelo propio se publica solo cuando cambian sus corridas de entrada: vale el mismo límite que en el panel.
+      if (esPropio && propioViejo(ahora, modificada)) {
         lista.push({
           fuente,
           estado: 'vieja',
-          parte: dominio.nombre,
-          detalle: `la última corrida es la ${formatearFechaUtc(meta.horaCorrida)}, publicada ${formatearDistancia(new Date(ahora), meta.modificada)}`,
+          parte,
+          detalle: `la última publicación es del ${formatearFechaUtc(modificada)}, ${formatearDistancia(new Date(ahora), modificada)}`,
+        });
+      } else if (!esPropio && corridaVieja(ahora, modificada, dominio.horasEntreCorridas * HORA_MS)) {
+        lista.push({
+          fuente,
+          estado: 'vieja',
+          parte,
+          detalle: `la última corrida es la ${formatearFechaUtc(meta.horaCorrida)}, publicada ${formatearDistancia(new Date(ahora), modificada)}`,
         });
       }
     }
@@ -775,6 +828,7 @@ class App {
           this.avisoPronostico ?? (errorCapa === null ? null : `No se pudo cargar la capa de pronóstico: ${errorCapa}`),
         enCurso,
         verificacion: this.verificacion.datos,
+        propio: this.indicePropio(),
       },
       sateliteCaido: this.errorGibs !== null,
       rayos: this.vistaRayos(paso),

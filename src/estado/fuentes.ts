@@ -66,9 +66,9 @@ export const FUENTES: Readonly<
   },
   propio: {
     nombre: 'Modelo propio (cálculo de este sitio)',
-    falta: 'No se muestra la columna del modelo propio en el viento de Rosario.',
+    falta: 'No se muestra esa parte del modelo propio: su columna en el viento de Rosario o su capa de viento en el mapa.',
     vieja: 'El modelo propio no está al día: el trabajo que lo publica no corrió hace rato.',
-    sigue: 'Los modelos de las fuentes, el satélite, los rayos y el pronóstico en el mapa siguen funcionando.',
+    sigue: 'Los modelos de las fuentes, el satélite y los rayos siguen funcionando.',
   },
 };
 

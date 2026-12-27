@@ -20,6 +20,7 @@ export const CAPAS_PRONOSTICO: readonly [CapaPronostico, ...CapaPronostico[]] = 
   pronosticoCape,
   pronosticoRafagas,
   pronosticoTemperatura,
+  pronosticoViento,
 ];
 
 /** Probabilidad de lluvia: el mapa la muestra más allá de 5 días, en lugar de la precipitación. */
@@ -29,10 +30,18 @@ export { pronosticoProbabilidad };
 export const CAPA_RAYOS = observadoRayos;
 
 /**
- * Capas del panel, en el orden de sus pestañas: las del mapa, la probabilidad de
- * lluvia y el viento, que es solo del panel.
+ * Capas del panel, en el orden de sus pestañas: las del mapa salvo el viento, la
+ * probabilidad de lluvia, que no está en el selector del mapa, y el viento al final.
  */
-export const CAPAS_PANEL: readonly [CapaPanel, ...CapaPanel[]] = [...CAPAS_PRONOSTICO, pronosticoProbabilidad, pronosticoViento];
+export const CAPAS_PANEL: readonly [CapaPanel, ...CapaPanel[]] = [
+  pronosticoPrecipitacion,
+  pronosticoNubosidad,
+  pronosticoCape,
+  pronosticoRafagas,
+  pronosticoTemperatura,
+  pronosticoProbabilidad,
+  pronosticoViento,
+];
 
 export {
   atribucionCapa,

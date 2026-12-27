@@ -394,7 +394,8 @@ export async function servirPropio(
       entradas: MODELOS_PROPIO.map((modelo) => ({ modelo, corrida: isoSinMilisegundos(corrida), valor: h.valor })),
     })),
   };
-  await contexto.route(`${host}/propio/**`, async (ruta) => {
+  // Solo el archivo del panel: el del mapa tiene su propia ruta (`servirPropioMapa`).
+  await contexto.route(`${host}/propio/rosario.json`, async (ruta) => {
     if (modo === 'caida') {
       await ruta.fulfill({ status: 500, headers: SIN_CORS });
       return;
@@ -402,4 +403,154 @@ export async function servirPropio(
     await ruta.fulfill({ json: datos, headers: SIN_CORS });
   });
   return horas;
+}
+
+/** Zona del modelo propio en el mapa: la que publica el trabajo, 43 × 35 celdas de 0,1° con Rosario Aero en una. */
+export const ZONA_PROPIO_MAPA = { oeste: -62.516667, sur: -34.85, este: -58.216667, norte: -31.35, nx: 43, ny: 35, paso: 0.1 };
+
+/** Valor de prueba del modelo propio en todas las celdas de una hora, en m/s: 3 m/s más 0,01 por hora desde la base. */
+export function valorPropioMapaDePrueba(horas: number): number {
+  return 3 + horas / 100;
+}
+
+/** Archivo de prueba del modelo propio: la grilla en grados de la zona, con el mismo valor en todas las celdas. */
+function archivoPropioMapaDePrueba(base: Date, validez: Date, publicado: string, dia: number): Buffer {
+  const z = ZONA_PROPIO_MAPA;
+  const cabecera = {
+    formato: 'tiempogl-rejilla-1',
+    fuente: 'Modelo propio (experimental), cálculo de tiempogl',
+    variable: 'wind_speed_10m',
+    unidad: 'm/s',
+    corrida: isoSinMilisegundos(base.getTime()),
+    validez: isoSinMilisegundos(validez.getTime()),
+    publicado,
+    dia,
+    metodo: 'promedio',
+    entradas: MODELOS_PROPIO.map((modelo) => ({ modelo, corrida: isoSinMilisegundos(base.getTime()) })),
+    nx: z.nx,
+    ny: z.ny,
+    x0: z.oeste + z.paso / 2,
+    y0: z.sur + z.paso / 2,
+    dx: z.paso,
+    dy: z.paso,
+    proyeccion: { tipo: 'latlon' },
+    escala: 0.01,
+    sinDato: -32768,
+  };
+  const entero = Math.round(valorPropioMapaDePrueba((validez.getTime() - base.getTime()) / HORA_MS) * 100);
+  const texto = Buffer.from(JSON.stringify(cabecera));
+  const largo = Buffer.alloc(4);
+  largo.writeUInt32LE(texto.length);
+  const n = z.nx * z.ny;
+  const datos = Buffer.alloc(2 * n);
+  datos.fill(entero & 0xff, 0, n);
+  datos.fill((entero >> 8) & 0xff, n);
+  return gzipSync(Buffer.concat([largo, texto, datos]));
+}
+
+const ARCHIVO_PROPIO_MAPA =
+  /\/propio\/mapa\/\d{4}\/\d\d\/\d\d\/\d{4}Z\/(\d{4})-(\d\d)-(\d\d)T(\d\d)(\d\d)\/wind_speed_10m\.gz$/;
+
+/** Modelo propio en el mapa de prueba: base de los días, horas publicadas y archivos pedidos. */
+export interface PropioMapaDePrueba {
+  readonly base: Date;
+  readonly publicado: Date;
+  /** Hora que nombra la carpeta: la de publicación sin los segundos. */
+  readonly carpeta: Date;
+  readonly horas: readonly { readonly hora: Date; readonly dia: number }[];
+  readonly pedidas: string[];
+}
+
+/**
+ * Sirve el modelo propio del mapa en lugar del bucket de datos, con el formato
+ * que publica el trabajo: los días 1 a 3 pasan la compuerta de Rosario Aero pero
+ * no la de traslado; los días 4 a 7 pasan las dos. Hay archivo a las 00, 06, 12 y
+ * 18 UTC de los días 4 a 6. La base de los días es la corrida de prueba del WRF.
+ * «Al día»: publicado hace 1 h. «Caída»: responde 500. Va después de `servirRayos`.
+ */
+export async function servirPropioMapa(
+  contexto: BrowserContext,
+  host: string,
+  modo: 'al dia' | 'caida' = 'al dia',
+): Promise<PropioMapaDePrueba> {
+  const ahora = Date.now();
+  const base = corridaWrfDePrueba(ahora);
+  // Con segundos, como el trabajo: la carpeta lleva solo hasta los minutos.
+  const publicado = new Date(Math.floor((ahora - HORA_MS) / 60_000) * 60_000 + 3000);
+  const horas: { hora: Date; dia: number }[] = [];
+  for (let t = base.getTime() + 6 * HORA_MS; t <= base.getTime() + 7 * 24 * HORA_MS; t += 6 * HORA_MS) {
+    const dia = Math.ceil((t - base.getTime()) / (24 * HORA_MS));
+    if (dia >= 4 && dia <= 6) horas.push({ hora: new Date(t), dia });
+  }
+  const dias = [1, 2, 3, 4, 5, 6, 7].map((dia) => ({
+    dia,
+    metodo: 'promedio',
+    modelos: MODELOS_PROPIO,
+    constante: 0,
+    pesos: Object.fromEntries(MODELOS_PROPIO.map((m) => [m, 1 / MODELOS_PROPIO.length])),
+    mejorModelo: 'ecmwf_aifs025_single',
+    pasa: true,
+    motivo: null,
+    compuerta: { pasa: true, meses: 30, ganados: 30, mejoraMedia: 0.05, mejoraMinima: 0.005, desde: '2024-06', hasta: '2026-11' },
+    traslado: {
+      pasa: dia >= 4,
+      meses: 30,
+      ganados: dia >= 4 ? 30 : 23,
+      mejoraMedia: 0.05,
+      mejoraMinima: dia >= 4 ? 0.01 : -0.02,
+      desde: '2024-06',
+      hasta: '2026-11',
+    },
+    enMapa: dia >= 4,
+  }));
+  const p = publicado;
+  const dos = (n: number): string => String(n).padStart(2, '0');
+  const publicadoIso = isoSinMilisegundos(p.getTime());
+  const datos = {
+    version: 1,
+    fuente: 'Modelo propio (experimental), cálculo de tiempogl',
+    publicado: publicadoIso,
+    carpeta: `propio/mapa/${String(p.getUTCFullYear())}/${dos(p.getUTCMonth() + 1)}/${dos(p.getUTCDate())}/${dos(p.getUTCHours())}${dos(p.getUTCMinutes())}Z`,
+    variable: 'wind_speed_10m',
+    unidad: 'm/s',
+    ajuste: {
+      calculado: isoSinMilisegundos(ahora - 2 * 24 * HORA_MS),
+      estacion: 'SAAR',
+      entrenamiento: { desde: '2026-09-28', hasta: '2026-12-26', dias: 90, estaciones: 7, cobertura: 0.9 },
+      vigente: true,
+    },
+    dias,
+    corridas: MODELOS_PROPIO.map((modelo) => ({ modelo, dominio: modelo, inicio: isoSinMilisegundos(base.getTime()) })),
+    sinCorrida: [],
+    baseDias: isoSinMilisegundos(base.getTime()),
+    zona: ZONA_PROPIO_MAPA,
+    horas: horas.map((h) => ({ hora: isoSinMilisegundos(h.hora.getTime()), dia: h.dia })),
+  };
+  const pedidas: string[] = [];
+  await contexto.route(`${host}/propio/mapa/**`, async (ruta) => {
+    const url = ruta.request().url();
+    pedidas.push(url);
+    if (modo === 'caida') {
+      await ruta.fulfill({ status: 500, headers: SIN_CORS });
+      return;
+    }
+    if (url.endsWith('/propio/mapa/ultimo.json')) {
+      await ruta.fulfill({ json: datos, headers: SIN_CORS });
+      return;
+    }
+    const m = ARCHIVO_PROPIO_MAPA.exec(url);
+    const [va = 0, vm = 1, vd = 1, vh = 0, vmin = 0] = (m?.slice(1, 6) ?? []).map(Number);
+    const validez = new Date(Date.UTC(va, vm - 1, vd, vh, vmin));
+    const hora = horas.find((h) => h.hora.getTime() === validez.getTime());
+    if (m === null || hora === undefined) {
+      await ruta.fulfill({ status: 404, headers: SIN_CORS });
+      return;
+    }
+    await ruta.fulfill({
+      body: archivoPropioMapaDePrueba(base, validez, publicadoIso, hora.dia),
+      contentType: 'application/octet-stream',
+      headers: SIN_CORS,
+    });
+  });
+  return { base, publicado, carpeta: new Date(Math.floor(publicado.getTime() / 60_000) * 60_000), horas, pedidas };
 }

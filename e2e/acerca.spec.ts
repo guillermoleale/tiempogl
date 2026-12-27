@@ -43,6 +43,7 @@ test('la atribución está a la vista y lleva a «Acerca de los datos»', async 
     'dato horario',
     'Modelo propio (experimental)',
     'Compuerta',
+    'la de traslado',
     'Open-Meteo',
     'OpenFreeMap',
     'CC BY 4.0',

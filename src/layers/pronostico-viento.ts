@@ -4,12 +4,12 @@ import type { CapaPronostico } from './tipos';
 const KMH_POR_MS = 3.6;
 
 /**
- * Viento medio a 10 m. Solo está en el panel, no en el mapa: es la variable del
- * modelo propio de la Fase 8. La API lo entrega en m/s, como las ráfagas; se
- * muestra en km/h, redondeado. La escala de colores es la de la librería y no
- * se dibuja.
+ * Viento medio a 10 m. Es la variable del modelo propio de la Fase 8: está en el
+ * panel y en el mapa. Los archivos de Open-Meteo traen las componentes u y v, y
+ * la librería calcula la velocidad. Los datos y la escala están en m/s; la
+ * leyenda y el panel muestran km/h, redondeados.
  */
-export const pronosticoViento: CapaPronostico<'wind_speed_10m'> = {
+export const pronosticoViento: CapaPronostico = {
   id: 'viento',
   nombre: 'Viento',
   variable: 'wind_speed_10m',
@@ -19,5 +19,6 @@ export const pronosticoViento: CapaPronostico<'wind_speed_10m'> = {
   decimales: 0,
   rotulos: [0, 5, 10, 18, 25, 40],
   escala: escalaOpenMeteo('wind_speed_10m'),
-  notaLeyenda: 'Viento medio a 10 m. Los datos están en m/s; se muestran pasados a km/h y redondeados.',
+  notaLeyenda: 'Viento medio a 10 m. Los colores siguen la escala en m/s; los rótulos están pasados a km/h y redondeados.',
+  calculadaCon: ['wind_u_component_10m', 'wind_v_component_10m'],
 };

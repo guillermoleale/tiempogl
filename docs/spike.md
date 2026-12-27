@@ -343,6 +343,29 @@ Atribución que pide el TileJSON: «OpenFreeMap © OpenMapTiles Data from OpenSt
    - Después de una corrida de las 06 o las 18 UTC, el alcance es corto: ARPEGE llega a +102 h, CMA a +108 o +120 h, ICON a +120 h, JMA a +132 h e IFS a +144 h. El modelo propio llega entonces a unos 5 días.
    - JMA y CMA aparecen en `meta.json` unas 9,5 h después de su hora de corrida.
 
+19. **Fase 8, etapa D: los modelos de entrada en los archivos de grilla de S3.** Medido el 24/12/2026, solo con lectura, en `openmeteo.s3.amazonaws.com/data_spatial/{dominio}/latest.json` y en un archivo `.om` de cada modelo.
+   - Están los 9 modelos de entrada del modelo propio. Grilla de cada uno, según la librería del mapa:
+
+     | Modelo en la API | Dominio en S3 | Grilla | Pasos | Viento a 10 m |
+     |---|---|---|---|---|
+     | `ecmwf_ifs025` | `ecmwf_ifs025` | 0,25°, 1440 × 721 | 3 h | u y v |
+     | `ecmwf_ifs` | `ecmwf_ifs` | gaussiana reducida O1280, 6.599.680 celdas | 1 h | u y v |
+     | `ecmwf_aifs025_single` | `ecmwf_aifs025_single` | 0,25°, 1440 × 721 | 6 h | u y v |
+     | `gfs_global` | `ncep_gfs013` | 3072 × 1536, unos 0,117° | 1 h | u y v |
+     | `icon_global` | `dwd_icon_global_native` | grilla nativa de ICON, 2.949.120 celdas | 1 h | u y v |
+     | `gem_global` | `cmc_gem_gdps_15km` | 0,15°, 2400 × 1201 | 1 h | velocidad |
+     | `jma_gsm` | `jma_gsm` | 0,5°, 720 × 361 | 6 h | u y v |
+     | `meteofrance_arpege_world` | `meteofrance_arpege_world025` | 0,25°, 1440 × 721 | 1 h | u y v |
+     | `cma_grapes_global` | `cma_grapes_global` | 0,125°, 2880 × 1440 | 3 h | u y v |
+
+   - `data_spatial/dwd_icon/latest.json` da 404. La posición de cada celda de la grilla nativa de ICON está en `openmeteo.s3.amazonaws.com/data/dwd_icon_global_native/static/coordinates.om` (18 MB, latitud y longitud de las 2.949.120 celdas).
+   - Los pasos son los de las primeras horas. Las horas que tienen todos son las 00, 06, 12 y 18 UTC.
+   - **Prueba de lectura en Rosario Aero.** De cada modelo, un paso de 6 h a unas 24 h de su última corrida. Se tomó la celda más cercana: en la grilla gaussiana, la fila más cercana y en ella la columna más cercana, como hace la librería; en ICON, la celda de centro más cercano. La velocidad, calculada desde u y v (GEM la trae hecha), se comparó con la API de corridas sueltas (`cell_selection=nearest`, `elevation=nan`) para la misma corrida. En los 9 modelos la celda es la misma que informa la API y el valor coincide al redondear a 0,1 km/h.
+   - La API de corridas sueltas rechaza `start_hour` y `end_hour` («Parameter 'start_hour' must not be set»): hay que pedir `forecast_days`.
+   - **Lectura lenta.** Con `omfiles` 1.2.0 por `s3fs`, abrir un archivo y encontrar la variable tarda de 9 a 72 s, porque el archivo tiene de 100 a más de 300 variables. Leer la celda, menos de 1 s. Leer `coordinates.om` entero por S3 no terminó en 15 min; bajado con un solo pedido, tarda segundos.
+   - **Solución en el trabajo.** `trabajos/propio_mapa.py` le da a `omfiles` un lector propio de rangos HTTP: pide bloques de 64 KB, junta los contiguos en un solo pedido y guarda los ya leídos. Así cada archivo tarda de 4 a 9 s y de 4 a 9 pedidos desde acá; en GitHub Actions, el mapa entero (9 modelos, 10 horas) tardó unos 4 s. Solo se lee el rectángulo de la zona, no la grilla entera. `coordinates.om` se baja una vez por corrida, con un solo pedido.
+   - **Velocidad en los archivos de ECMWF y GFS.** El `latest.json` de `ecmwf_ifs` y `ncep_gfs013` lista `wind_u_component_10m` y `wind_v_component_10m`, no `wind_speed_10m`. La librería del mapa calcula la velocidad desde u y v. El sitio acepta la capa Viento cuando la corrida trae las dos componentes.
+
 ## URLs confirmadas
 
 | Uso | URL |

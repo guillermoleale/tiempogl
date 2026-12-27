@@ -55,7 +55,7 @@ raiz.replaceChildren(
   p(
     'Este sitio no hace pronósticos propios: muestra los datos de las fuentes tal como llegan. ',
     'Cada capa y cada número llevan su fuente, su modelo, la hora de la corrida y la hora de validez. ',
-    'Lo observado (el satélite y los rayos) y lo pronosticado se distinguen siempre.',
+    'Lo observado (el satélite y los rayos), lo pronosticado por las fuentes y lo calculado por este sitio se distinguen siempre.',
   ),
 
   el('h2', { texto: 'Fuentes' }),
@@ -82,7 +82,8 @@ raiz.replaceChildren(
     enlace('Open-Meteo', ENLACES.openMeteo),
     ', leídos de su copia pública en Amazon S3 con la librería ',
     enlace('@openmeteo/weather-map-layer', ENLACES.libreriaCapas),
-    '. Modelos: ECMWF IFS y GFS (0,13° y 0,25°). Para la probabilidad de lluvia, los ensambles ECMWF IFS 0,25° y GEFS 0,5°.',
+    '. Modelos: ECMWF IFS y GFS (0,13° y 0,25°). Para la probabilidad de lluvia, los ensambles ECMWF IFS 0,25° y GEFS 0,5°. ',
+    'Los archivos traen el viento en sus componentes u y v: la librería calcula la velocidad, como hace la API.',
   ),
   el('h3', { texto: 'Capa de pronóstico: WRF del SMN' }),
   p(
@@ -94,7 +95,7 @@ raiz.replaceChildren(
     enlace('trabajo programado', ENLACES.codigoTrabajos),
     ' copia cada corrida completa en el bucket del sitio: la lluvia de cada hora y la temperatura a 2 m, en la grilla original del SMN. ',
     'No reproyecta ni interpola: solo redondea cada valor a centésimas. El mapa dibuja cada celda con la misma escala de colores que los otros modelos. ',
-    'La temperatura viene calibrada por el SMN con su método RAFK. El WRF no trae nubosidad, CAPE ni ráfagas.',
+    'La temperatura viene calibrada por el SMN con su método RAFK. El WRF no trae nubosidad, CAPE, ráfagas ni viento.',
   ),
   el('h3', { texto: 'Panel por punto: API de Open-Meteo' }),
   p(
@@ -157,6 +158,31 @@ raiz.replaceChildren(
     ],
     'Límites: es una sola estación y una sola variable. No sirve para otro lugar ni dice nada de ráfagas. Es experimental: puede dejar de mostrarse sin aviso previo.',
   ),
+  el('h3', { texto: 'En el mapa' }),
+  p(
+    `En el selector de modelos del mapa, «${NOMBRE_MODELO_PROPIO}» dibuja el mismo cálculo con la capa Viento, sobre la zona de 7 estaciones del SMN: `,
+    'Rosario Aero, Sauce Viejo, Paraná, Venado Tuerto, Marcos Juárez, Junín y Gualeguaychú. ',
+    'Va al lado de las capas de viento de ECMWF IFS y GFS, nunca en su lugar, y no es el modelo por defecto. ',
+    'El panel sigue mostrando la columna del modelo propio solo en Rosario Aero.',
+  ),
+  lista(
+    'Zona: un rectángulo que cubre las 7 estaciones con unos 25 km de margen, en una grilla de 0,1° con el centro de una celda sobre Rosario Aero. Fuera de la zona no hay valor.',
+    [
+      'Entradas: los mismos 9 modelos, de los ',
+      enlace('archivos espaciales de Open-Meteo', ENLACES.openMeteo),
+      ' en Amazon S3, cada uno en su última corrida completa. Cada celda toma el valor de la celda más cercana de cada modelo, sin mezclar celdas vecinas. ',
+      'Como en Rosario Aero, la velocidad de cada modelo sale de sus componentes u y v.',
+    ],
+    'Método: el del panel para cada día de anticipación, con los pesos ajustados en Rosario Aero. «Día N» se cuenta desde la corrida más vieja de las entradas. En Rosario Aero, la celda da el mismo valor que la fórmula del panel con los valores de la API.',
+    'Compuertas: un día se dibuja solo si pasa la del panel y, además, la de traslado: mes por mes desde junio de 2024, los pesos de Rosario Aero, aplicados en las otras 6 estaciones, le ganan al mejor modelo solo en esas estaciones en todos los meses. El encabezado dice el día de anticipación de cada hora y, en las horas sin valor, por qué.',
+    'Horas: solo las 00, 06, 12 y 18 UTC (21, 3, 9 y 15 h de Argentina), las únicas que traen todos los modelos de entrada. No se completan las horas intermedias.',
+    [
+      'Cuándo se calcula: el ',
+      enlace('trabajo programado', ENLACES.codigoTrabajos),
+      ' lo publica cada 6 h, cuando cambia alguna corrida de entrada, y cada lunes con el ajuste nuevo.',
+    ],
+    'Límites: los pesos se ajustan solo en Rosario Aero y se prueban en 7 estaciones. Entre estaciones, en la costa del río o lejos de ellas, nadie midió si el cálculo le gana a los modelos.',
+  ),
 
   el('h2', { texto: 'Licencias y atribución' }),
   lista(
@@ -209,11 +235,11 @@ raiz.replaceChildren(
 
   el('h2', { texto: 'Límites' }),
   lista(
-    `El sitio no genera ni corrige pronósticos, y no suaviza, promedia ni mezcla fuentes. La única excepción es el ${NOMBRE_MODELO_PROPIO.toLowerCase()} de viento en Rosario Aero, rotulado como cálculo de este sitio. Las capas se dibujan celda por celda, sin mezclar celdas vecinas.`,
+    `El sitio no genera ni corrige pronósticos, y no suaviza, promedia ni mezcla fuentes. La única excepción es el ${NOMBRE_MODELO_PROPIO.toLowerCase()} de viento, en Rosario Aero y en la zona de las 7 estaciones, rotulado como cálculo de este sitio. Las capas se dibujan celda por celda, sin mezclar celdas vecinas.`,
     `Los cortes del aviso de confianza según el horizonte, en ${String(HORIZONTE_CORTO_H)} h y ${String(HORIZONTE_MEDIO_H / 24)} días, son una regla fija de este sitio, no una medida. Lo medido es el error reciente de la temperatura en Rosario Aero (ver «Verificación en Rosario Aero»).`,
     'Más allá de 5 días, la lluvia se muestra como probabilidad de un ensamble: ECMWF IFS 0,25° para ECMWF y GEFS 0,5° para GFS. El ensamble tiene su propia corrida y puede tener pasos más largos que el modelo: si no tiene una hora, se avisa y no se muestra nada.',
     'En el panel, la probabilidad de lluvia es solo de ECMWF. La API da la de GFS únicamente mezclada con otros modelos, y no se pudo confirmar de qué ensamble sale la de ICON.',
-    'ICON está solo en el panel: la librería del mapa no lee sus archivos. El WRF del SMN está solo en el mapa: la API de Open-Meteo no lo tiene. El viento está solo en el panel.',
+    'ICON está solo en el panel: la librería del mapa no lee sus archivos. El WRF del SMN está solo en el mapa: la API de Open-Meteo no lo tiene.',
     'Cada modelo se muestra hasta donde llega su última corrida. Donde el modelo da un valor cada 3 o 6 h, Open-Meteo completa las horas intermedias.',
     'Las horas se muestran en hora de Argentina. Las corridas se nombran por su hora UTC.',
   ),

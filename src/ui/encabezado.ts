@@ -1,8 +1,10 @@
 import { buscarDominio, type Dominio, nombreDominio } from '../config';
 import { type CapaPanel, type CapaRayos, type CapaSatelite, seMuestraPorHora } from '../layers';
+import { nombreEntrada, nombreMetodo, textoCorridas } from '../point/propio';
 import { medidaParaAviso } from '../point/verificacion';
 import { horaGibs } from '../sources/gibs';
 import type { ArchivoCorrida } from '../sources/openmeteo';
+import { diaPublicado, type IndicePropioMapa } from '../sources/propio-mapa';
 import type { VentanaRayos } from '../sources/rayos';
 import type { Verificacion } from '../sources/verificacion';
 import type { Paso } from '../timeline/eje';
@@ -36,6 +38,8 @@ export interface VistaPronostico {
   readonly enCurso: Date | null;
   /** Error reciente de los modelos en Rosario Aero, si ya se leyó: el aviso de confianza le suma el número. */
   readonly verificacion: Verificacion | null;
+  /** Índice del modelo propio en el mapa, si ya se leyó: el encabezado dice su método y sus entradas. */
+  readonly propio: IndicePropioMapa | null;
 }
 
 /** Rayos del paso observado elegido. */
@@ -70,9 +74,67 @@ function horaCompleta(ahora: Date, hora: Date, conDia: boolean): string {
   return `${local} · ${formatearHoraUtc(hora)} · ${formatearDistancia(ahora, hora)}`;
 }
 
+const FECHA_CORTA = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' });
+
+/** «2026-09-28» → «28/9/2026». */
+function fechaCorta(dia: string): string {
+  const [anio = 0, mes = 1, d = 1] = dia.split('-').map(Number);
+  return FECHA_CORTA.format(new Date(Date.UTC(anio, mes - 1, d)));
+}
+
+/**
+ * Filas del modelo propio: es un cálculo de este sitio, no un pronóstico de una
+ * fuente. Llevan el método, las corridas de entrada, el día de anticipación, la
+ * publicación y el período de entrenamiento, del índice de la publicación que
+ * se ve. Si el índice ya es de otra publicación, solo la hora de publicación.
+ */
+function filasPropio(v: VistaEncabezado, archivo: ArchivoCorrida, datos: DOMStringMap): Node[] {
+  const indice = v.pronostico.propio;
+  const publicado = `Publicado ${formatearDiaHora(archivo.horaCorrida)} (${formatearHoraUtc(archivo.horaCorrida)})`;
+  if (indice === null || indice.horaCarpeta.getTime() !== archivo.horaCorrida.getTime()) {
+    return [el('div', { clase: 'fuente', texto: `Cálculo de este sitio · ${publicado}` })];
+  }
+  const dia = diaPublicado(indice, archivo.horaValidez);
+  if (dia === null) return [el('div', { clase: 'fuente', texto: `Cálculo de este sitio · ${publicado}` })];
+  datos['propioDia'] = String(dia.dia);
+  const metodo =
+    dia.metodo === 'promedio'
+      ? `promedio de ${String(dia.modelos.length)} modelos`
+      : `${nombreMetodo(dia.metodo).toLowerCase()} con ${String(dia.modelos.length)} modelos`;
+  const corridas = textoCorridas(
+    indice.corridas.filter((c) => dia.modelos.includes(c.modelo)).map((c) => ({ modelo: c.modelo, corrida: c.inicio })),
+  );
+  const { ajuste } = indice;
+  const periodo = `ajustado con el viento observado del ${fechaCorta(ajuste.desde)} al ${fechaCorta(ajuste.hasta)}`;
+  return [
+    el('div', {
+      clase: 'fuente',
+      texto: `Cálculo de este sitio · día ${String(dia.dia)} de anticipación · ${metodo}, ${periodo}`,
+    }),
+    el('div', { clase: 'fuente', texto: `Corridas de entrada: ${corridas} · ${publicado}` }),
+    // El detalle va plegado: en el celular, el encabezado tapa menos mapa.
+    el('details', { clase: 'nota detalle-propio' }, [
+      el('summary', { texto: 'Modelos y compuertas' }),
+      `Modelos de entrada: ${dia.modelos.map(nombreEntrada).join(', ')}. Ajuste del ${formatearDiaHora(ajuste.calculado)}. El mapa muestra solo los días que le ganan al mejor modelo solo en Rosario Aero y en las otras 6 estaciones en los ${String(dia.compuerta.meses)} meses probados, y solo a las 00, 06, 12 y 18 UTC.`,
+    ]),
+  ];
+}
+
+/** De quién es la corrida de un dominio que no es el modelo propio. */
+function textoProveedor(dominio: Dominio | undefined): string {
+  return dominio?.proveedor === 'smn' ? 'SMN, copiado por este sitio' : 'Open-Meteo';
+}
+
 function filasPronostico(v: VistaEncabezado, paso: Paso, datos: DOMStringMap): Node[] {
   const p = v.pronostico;
-  const filas: Node[] = [el('span', { clase: 'etiqueta pronostico', texto: 'Pronóstico' })];
+  const visibleEsPropio = p.visible !== null && buscarDominio(p.visible.archivo.dominio)?.proveedor === 'propio';
+  const esPropio = p.visible === null ? p.dominioElegido.proveedor === 'propio' : visibleEsPropio;
+  // Observado, pronosticado por las fuentes y calculado por este sitio llevan etiquetas distintas.
+  const filas: Node[] = [
+    esPropio
+      ? el('span', { clase: 'etiqueta calculado', texto: 'Cálculo propio' })
+      : el('span', { clase: 'etiqueta pronostico', texto: 'Pronóstico' }),
+  ];
   if (p.visible !== null) {
     // Todo sale de la URL de la capa que se ve, no de lo elegido.
     const { capa, archivo, horasPaso } = p.visible;
@@ -83,18 +145,27 @@ function filasPronostico(v: VistaEncabezado, paso: Paso, datos: DOMStringMap): N
     filas.push(el('div', { clase: 'titulo', texto: `${capa.nombre} · ${nombreDominio(archivo.dominio)}` }));
     filas.push(el('div', { clase: 'hora', texto: `Válido ${horaCompleta(v.ahora, archivo.horaValidez, true)}` }));
     const dominio = buscarDominio(archivo.dominio);
-    filas.push(
-      el('div', {
-        clase: 'fuente',
-        texto: `Corrida ${formatearDiaHora(archivo.horaCorrida)} (${formatearHoraUtc(archivo.horaCorrida)}) · ${dominio?.proveedor === 'smn' ? 'SMN, copiado por este sitio' : 'Open-Meteo'}`,
-      }),
-    );
-    // La probabilidad y el viento son solo del panel: los dominios no traen notas para ellos.
-    const nota =
-      capa.variable === 'precipitation_probability' || capa.variable === 'wind_speed_10m'
-        ? undefined
-        : dominio?.notas?.[capa.variable];
+    if (visibleEsPropio) {
+      filas.push(...filasPropio(v, archivo, datos));
+    } else {
+      filas.push(
+        el('div', {
+          clase: 'fuente',
+          texto: `Corrida ${formatearDiaHora(archivo.horaCorrida)} (${formatearHoraUtc(archivo.horaCorrida)}) · ${textoProveedor(dominio)}`,
+        }),
+      );
+    }
+    // La probabilidad es solo del panel: los dominios no traen notas para ella.
+    const nota = capa.variable === 'precipitation_probability' ? undefined : dominio?.notas?.[capa.variable];
     if (nota !== undefined) filas.push(el('div', { clase: 'nota', texto: nota }));
+    if (capa.calculadaCon !== undefined && dominio?.proveedor === 'open-meteo') {
+      filas.push(
+        el('div', {
+          clase: 'nota',
+          texto: 'La velocidad sale de las componentes u y v del archivo de Open-Meteo, como en su API.',
+        }),
+      );
+    }
     if (capa.variable === 'precipitation_probability') {
       filas.push(
         el('div', {
@@ -121,6 +192,9 @@ function filasPronostico(v: VistaEncabezado, paso: Paso, datos: DOMStringMap): N
       );
     }
   } else {
+    if (esPropio) {
+      filas.push(el('div', { clase: 'titulo', texto: `${p.capaElegida.nombre} · ${p.dominioElegido.nombre}` }));
+    }
     filas.push(el('div', { clase: 'hora', texto: `Válido ${horaCompleta(v.ahora, paso.hora, true)}` }));
   }
   // Aviso de confianza según el horizonte de la hora elegida.
@@ -208,6 +282,7 @@ export function dibujarEncabezado(contenedor: HTMLElement, v: VistaEncabezado): 
     'data-verificacion-dia',
     'data-verificacion-ema',
     'data-corrida-en-curso-utc',
+    'data-propio-dia',
     'data-rayos',
     'data-rayos-inicio-utc',
     'data-rayos-cantidad',

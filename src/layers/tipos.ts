@@ -67,6 +67,11 @@ export interface CapaPronostico<V extends VariablePanel = VariablePronostico> {
   readonly escala: EscalaOm;
   /** Aclaración bajo la leyenda, si hace falta. */
   readonly notaLeyenda: string | null;
+  /**
+   * Variables de los archivos de Open-Meteo de las que la librería calcula esta
+   * capa, cuando los archivos no la traen. El viento sale de sus componentes u y v.
+   */
+  readonly calculadaCon?: readonly string[];
 }
 
 /** Capa de cualquier variable del panel, incluida la probabilidad de lluvia. */

@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buscarDominio } from '../config';
 import { leerUrlCapa, precargarCapa, urlCapa } from '../layers/archivos';
 import { leerUrlArchivo, urlArchivo } from './corridas';
-import { HOST_DATOS } from './trabajos';
-import { leerIndiceWrf, leerUrlArchivoWrf, pedirDatosWrf, urlArchivoWrf, urlDatosWrf, urlIndiceWrf } from './wrf';
+import { HOST_DATOS, pedirDatosRejilla, urlDatosRejilla } from './trabajos';
+import { leerIndiceWrf, leerUrlArchivoWrf, urlArchivoWrf, urlIndiceWrf } from './wrf';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -18,7 +18,7 @@ describe('WRF del SMN', () => {
     expect(urlIndiceWrf()).toBe(`${HOST_DATOS}/wrf/ultimo.json`);
     const carpeta = urlArchivoWrf(corrida, validez);
     expect(carpeta).toBe(`${HOST_DATOS}/wrf/2026/12/23/0600Z/2026-12-24T1800`);
-    expect(urlDatosWrf(carpeta, 'temperature_2m')).toBe(`${carpeta}/temperature_2m.gz`);
+    expect(urlDatosRejilla(carpeta, 'temperature_2m')).toBe(`${carpeta}/temperature_2m.gz`);
     const leido = leerUrlArchivoWrf(`${carpeta}?variable=precipitation`);
     expect(leido?.horaCorrida.toISOString()).toBe(corrida.toISOString());
     expect(leido?.horaValidez.toISOString()).toBe(validez.toISOString());
@@ -54,8 +54,8 @@ describe('WRF del SMN', () => {
       pedida = url;
       return Promise.resolve(new Response(gzipSync(original)));
     });
-    const url = urlDatosWrf(urlArchivoWrf(corrida, validez), 'precipitation');
-    expect(await pedirDatosWrf(url)).toEqual(original);
+    const url = urlDatosRejilla(urlArchivoWrf(corrida, validez), 'precipitation');
+    expect(await pedirDatosRejilla(url)).toEqual(original);
     expect(pedida).toBe(url);
   });
 });

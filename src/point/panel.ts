@@ -4,6 +4,7 @@ import {
   buscarDominio,
   DECIMALES_PUNTO,
   type Dominio,
+  DOMINIO_PROPIO_MAPA,
   esSinDato,
   ESTACION_PROPIA,
   ESTACION_VERIFICADA,
@@ -1051,6 +1052,7 @@ export class PanelPunto {
   /** Por qué el panel no tiene el dato que muestra el mapa, si no lo tiene. */
   private motivoSinPanel(dominio: string, variable: VariablePanel): string | null {
     if (this.porDominio.has(dominio)) return null;
+    if (dominio === DOMINIO_PROPIO_MAPA) return `el panel muestra el modelo propio solo en ${ESTACION_PROPIA}, en su columna`;
     const modelo = MODELOS_PANEL.find(
       (m) => m.ensambleMapa?.id === dominio || Object.values(m.dominios).some((d) => d.id === dominio),
     );

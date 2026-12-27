@@ -139,3 +139,78 @@ describe('colores y tiles', () => {
     expect(pintados).toBeLessThan(tam * tam);
   });
 });
+
+// Grilla en grados del modelo propio: 5 × 3 celdas de 0,1° con Rosario Aero en la del centro.
+const CABECERA_GRADOS = {
+  formato: 'tiempogl-rejilla-1',
+  variable: 'wind_speed_10m',
+  unidad: 'm/s',
+  corrida: '2026-12-27T06:00:00Z',
+  validez: '2026-12-30T12:00:00Z',
+  nx: 5,
+  ny: 3,
+  x0: -60.983333,
+  y0: -33.0,
+  dx: 0.1,
+  dy: 0.1,
+  proyeccion: { tipo: 'latlon' },
+  escala: 0.01,
+  sinDato: SIN_DATO,
+};
+const AERO = { lat: -32.90361, lon: -60.78444 };
+
+describe('grilla en grados del modelo propio', () => {
+  const rejilla = leerRejilla(armarArchivo(CABECERA_GRADOS, ENTEROS));
+
+  it('no tiene proyección y el punto cae en la celda más cercana a su centro', () => {
+    expect(rejilla.lambert).toBeNull();
+    expect(celdaEn(rejilla, AERO.lat, AERO.lon)).toEqual({ i: 2, j: 1 });
+    expect(valorCelda(rejilla, { i: 2, j: 1 })).toBe(12.07);
+    // 0,1° al norte: la fila de arriba. Fuera del rectángulo: ninguna.
+    expect(celdaEn(rejilla, AERO.lat + 0.1, AERO.lon)).toEqual({ i: 2, j: 2 });
+    expect(celdaEn(rejilla, AERO.lat + 0.3, AERO.lon)).toBeNull();
+    expect(celdaEn(rejilla, AERO.lat, AERO.lon - 0.3)).toBeNull();
+  });
+
+  it('el contorno y los límites son rectángulos de 0,1° alrededor de los centros', () => {
+    const contorno = contornoCelda(rejilla, { i: 2, j: 1 });
+    const lons = contorno.map(([lon]) => lon);
+    const lats = contorno.map(([, lat]) => lat);
+    expect(Math.min(...lons)).toBeCloseTo(-60.833333, 6);
+    expect(Math.max(...lons)).toBeCloseTo(-60.733333, 6);
+    expect(Math.min(...lats)).toBeCloseTo(-32.95, 6);
+    expect(Math.max(...lats)).toBeCloseTo(-32.85, 6);
+    const [oeste, sur, este, norte] = limitesRejilla(rejilla);
+    expect(oeste).toBeCloseTo(-61.033333, 6);
+    expect(este).toBeCloseTo(-60.533333, 6);
+    expect(sur).toBeCloseTo(-33.05, 6);
+    expect(norte).toBeCloseTo(-32.75, 6);
+  });
+
+  it('el píxel de Rosario Aero toma el color de su celda y fuera de la grilla queda transparente', () => {
+    const colores = armarColores(
+      { unidad: 'm/s', franjas: [{ desde: 0, rgba: [1, 2, 3, 1] }, { desde: 10, rgba: [100, 110, 120, 1] }] },
+      100,
+      SIN_DATO,
+    );
+    const z = 9;
+    const tam = 256;
+    const n = 2 ** z;
+    const mx = ((AERO.lon + 180) / 360) * n;
+    const rad = (AERO.lat * Math.PI) / 180;
+    const my = ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n;
+    const pixeles = dibujarTile(rejilla, colores, z, Math.floor(mx), Math.floor(my), tam);
+    const px = Math.floor((mx - Math.floor(mx)) * tam);
+    const py = Math.floor((my - Math.floor(my)) * tam);
+    expect(pixeles[py * tam + px]).toBe(colores[1207 + 32768]);
+    const pintados = pixeles.filter((p) => p !== 0).length;
+    expect(pintados).toBeGreaterThan(0);
+    expect(pintados).toBeLessThan(tam * tam);
+  });
+
+  it('rechaza una proyección que no conoce', () => {
+    expect(() => leerRejilla(armarArchivo({ ...CABECERA_GRADOS, proyeccion: { tipo: 'otra' } }, ENTEROS))).toThrow(
+      /proyección/,
+    );
+  });
+});

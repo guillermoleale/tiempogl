@@ -2,6 +2,7 @@
   --observado: #2b6cb0;
   --sin-imagen: #c3c8cf;
   --pronostico: #dd8a2e;
+  --calculado: #6b46c1;
   --texto: #1f2933;
   --suave: #52606d;
   font: 14px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -126,6 +127,10 @@ body {
   background: var(--pronostico);
 }
 
+.etiqueta.calculado {
+  background: var(--calculado);
+}
+
 .titulo {
   font-weight: 600;
 }
@@ -174,6 +179,10 @@ legend {
 
 .nota.cargando {
   color: var(--pronostico);
+}
+
+.detalle-propio summary {
+  cursor: pointer;
 }
 
 .leyenda-rayos {
