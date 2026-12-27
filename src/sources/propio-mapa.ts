@@ -221,13 +221,14 @@ export function diaPublicado(indice: IndicePropioMapa, horaValidez: Date): DiaMa
   return h === undefined ? null : (indice.dias.find((d) => d.dia === h.dia) ?? null);
 }
 
-/** Por qué el modelo propio no tiene valor en una hora, o null si lo tiene. */
+/**
+ * Por qué el modelo propio no tiene valor en una hora, o null si lo tiene.
+ * Primero lo que vale para todo el día: así no se manda a elegir otra hora de
+ * un día que el mapa tampoco muestra.
+ */
 export function motivoSinMapa(indice: IndicePropioMapa, horaValidez: Date): string | null {
   if (diaPublicado(indice, horaValidez) !== null) return null;
   if (!indice.ajuste.vigente) return 'El último ajuste del modelo propio tiene más de 15 días: no se publican valores.';
-  if (!HORAS_UTC_PROPIO.includes(horaValidez.getUTCHours()) || horaValidez.getUTCMinutes() !== 0) {
-    return 'El modelo propio se calcula solo a las 00, 06, 12 y 18 UTC (21, 3, 9 y 15 h de acá): elegí una de esas horas.';
-  }
   const n = diaDeAnticipacion(indice, horaValidez);
   if (n === null) return 'Ningún modelo de entrada tiene una corrida reciente: no hay valores.';
   if (n > DIAS) return `El modelo propio llega hasta el día ${String(DIAS)} de anticipación.`;
@@ -239,6 +240,9 @@ export function motivoSinMapa(indice: IndicePropioMapa, horaValidez: Date): stri
     const t = dia.traslado;
     const meses = t === null ? '' : ` (${String(t.ganados)} de ${String(t.meses)} meses)`;
     return `Día ${String(n)} de anticipación: los pesos de Rosario Aero no le ganan al mejor modelo solo en las otras 6 estaciones en todos los meses${meses}. El mapa no lo muestra; el panel sí, en Rosario.`;
+  }
+  if (!HORAS_UTC_PROPIO.includes(horaValidez.getUTCHours()) || horaValidez.getUTCMinutes() !== 0) {
+    return 'El modelo propio se calcula solo a las 00, 06, 12 y 18 UTC (21, 3, 9 y 15 h de acá): elegí una de esas horas.';
   }
   return `Día ${String(n)} de anticipación: alguna corrida de entrada no llega a esta hora.`;
 }

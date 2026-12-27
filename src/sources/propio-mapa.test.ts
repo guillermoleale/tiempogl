@@ -149,6 +149,8 @@ describe('por qué una hora no tiene valor', () => {
 
   it('un día que no pasa la compuerta de traslado: el panel sí lo muestra', () => {
     expect(motivo('2026-12-28T12:00Z')).toMatch(/^Día 2 .*otras 6 estaciones.*\(23 de 30 meses\).*el panel sí/);
+    // A otra hora del mismo día, el motivo es el del día, no el de la hora.
+    expect(motivo('2026-12-28T13:00Z')).toMatch(/^Día 2 .*otras 6 estaciones/);
   });
 
   it('un día que no pasa la compuerta de Rosario Aero', () => {

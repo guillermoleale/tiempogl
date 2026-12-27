@@ -130,6 +130,19 @@ test.describe('modelo propio en el mapa', () => {
       new RegExp(`^propio://${HOST_DATOS.replace(/[.]/g, '\\.')}/propio/mapa/\\d{4}/\\d\\d/\\d\\d/\\d{4}Z/${iso(hora).slice(0, 13)}00\\?variable=wind_speed_10m$`),
     );
     await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('Modelo propio');
+    // El detalle plegado sigue abierto cuando el encabezado se rearma (prender o apagar los rayos lo rearma).
+    const detalle = encabezado.locator('details.detalle-propio');
+    await detalle.locator('summary').click();
+    await expect(detalle).toHaveAttribute('open', '');
+    await expect(detalle).toContainText('Modelos de entrada: ECMWF IFS 0,25°');
+    await detalle.evaluate((nodo) => {
+      (nodo as HTMLElement).dataset['marca'] = 'anterior';
+    });
+    await abrirCapas(page);
+    await page.getByRole('checkbox', { name: 'Rayos (GLM)' }).uncheck();
+    await cerrarCapas(page);
+    await expect(detalle).not.toHaveAttribute('data-marca', 'anterior');
+    await expect(detalle).toHaveAttribute('open', '');
     // La precarga baja la hora publicada siguiente, 6 h después, de la misma carpeta.
     const siguiente = propio.horas.find((h) => h.hora.getTime() === hora.getTime() + 6 * HORA_MS)?.hora;
     if (siguiente !== undefined) {

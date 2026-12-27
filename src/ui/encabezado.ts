@@ -272,6 +272,8 @@ export function dibujarEncabezado(contenedor: HTMLElement, v: VistaEncabezado): 
   const filas: Node[] = [];
   const { paso } = v;
   const datos = contenedor.dataset;
+  // El encabezado se rearma seguido: el detalle del modelo propio queda como lo dejó el usuario.
+  const detalleAbierto = contenedor.querySelector('details.detalle-propio')?.hasAttribute('open') ?? false;
   for (const atributo of [
     'data-validez-utc',
     'data-corrida-utc',
@@ -329,4 +331,5 @@ export function dibujarEncabezado(contenedor: HTMLElement, v: VistaEncabezado): 
     );
   }
   contenedor.replaceChildren(...filas);
+  if (detalleAbierto) contenedor.querySelector('details.detalle-propio')?.setAttribute('open', '');
 }
