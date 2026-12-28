@@ -10,9 +10,9 @@ Es un estudio fuera del sitio. No cambia la compuerta semanal ni lo que publica 
 ## Resultado
 
 - **Lo que se publica hoy no pasa la compuerta medida como se publica.** El modelo propio de viento en Rosario Aero usa regresión en los días 1 a 3 y promedio en los días 4 a 7. No le gana al mejor modelo solo en todos los meses en ningún día. En promedio mejora entre 3 % y 10 %, pero su peor mes, en el peor de los dos bordes, pierde entre 3,3 % y 7,6 %. Medido como en la etapa A, con las 7 estaciones juntas, pasa los 7 días.
-- **En viento, corregir el sesgo de cada modelo por hora del día pasa en Rosario Aero en cada uno de los días 3 a 7.** Son tres candidatos de la lista corta: `sesgo_hora`, `ocf` y `regresion_hora`. En cada día de 3 a 7 pasa al menos uno de ellos. En los días 1 y 2 no pasa ninguno, pero `regresion_hora` queda cerca: en el día 2 gana 30 de 30 meses en un borde y 29 de 30 en el otro, y el mes que pierde lo pierde por 0,5 %. Su mejora media en Rosario Aero va de 5 % a 13 %, según el día.
-- **En las demás estaciones, el viento pasa en pocos días.** Pasa en Paraná (6 días), Sauce Viejo (3 días) y Gualeguaychú (1 día). En Junín, Venado Tuerto y Marcos Juárez no pasa ningún método.
-- **En temperatura no pasa ningún método, en ninguna estación ni en ningún día.** El método que más se acerca en cada estación y día es casi siempre `regresion_hora` u `ocf`. Ese método gana de 19 a 29 de 30 meses y mejora entre 0 % y 14 % en promedio, pero su peor mes pierde entre 2 % y 48 %.
+- **En viento, corregir el sesgo de cada modelo por hora del día pasa en Rosario Aero en cada uno de los días 3 a 7.** Son tres candidatos de la lista corta: `sesgo_hora`, `ocf` y `regresion_hora`. En cada día de 3 a 7 pasa al menos uno de ellos, pero ninguno pasa los 5 días: `regresion_hora` pasa 4 (no el día 4), `ocf` pasa 3 y `sesgo_hora` pasa 1. Elegir un método distinto para cada día se haría con los mismos 30 meses de prueba con los que se mide. En los días 1 y 2 no pasa ninguno, pero `regresion_hora` queda cerca: en el día 2 gana 30 de 30 meses en un borde y 29 de 30 en el otro, y el mes que pierde lo pierde por 0,5 %. Su mejora media en Rosario Aero va de 5 % a 13 %, según el día.
+- **En las demás estaciones, el viento pasa en pocos días.** Pasa en Paraná (6 días), Sauce Viejo (3 días) y Gualeguaychú (1 día). En Paraná y Sauce Viejo, uno de esos días es el día 1, que fuera de Rosario Aero se mide solo en el borde lejano. En Junín, Venado Tuerto y Marcos Juárez no pasa ningún método.
+- **En temperatura no pasa ningún método, en ninguna estación ni en ningún día.** El método que más se acerca es `regresion_hora` u `ocf` en 39 de las 49 combinaciones de estación y día (en Rosario Aero, en 4 de 7). Ese método gana de 19 a 29 de 30 meses y mejora entre 0 % y 14 % en promedio, pero su peor mes pierde entre 2 % y 48 %.
 - **En lluvia, ráfagas y tormentas no pasa ningún método.** Los que más se acercan ganan como mucho 25 de 28 meses, y su peor mes pierde por 5 % o más.
 
 La compuerta es la de la Fase 8: gana el método que le gana al mejor modelo solo en todos los meses de prueba. Acá se mide además estación por estación y en los dos bordes del día publicado (ver «Medición corregida»). Es una regla estricta: con pocos casos por mes, un método que gana en promedio puede perder un mes por azar. Además se probaron 10 métodos en 7 días y hasta 7 estaciones: algún pase aislado puede ser suerte. Los pases de viento en Rosario Aero no son aislados: en cada día de 3 a 7 pasa al menos un método por hora, y en cada uno de esos días otro de los tres pasa también o pierde su peor mes por 1,2 % o menos.
@@ -21,7 +21,7 @@ Las cifras salen de `resultados/relevamiento/` de `tiempogl-trabajos`.
 
 ## 1. Medición corregida
 
-La compuerta de la etapa A no medía lo que se publica (revisión, punto 4.1). La medición nueva corrige tres cosas. Cada corrección es un parámetro de `estudio/relevamiento/medicion.py`. Con los valores por defecto, la medición da lo mismo que la etapa A: las 11.369 filas de las 5 variables (una por variable, día, mes y método) coinciden con `resultados/etapa-a/pliegues.csv`, con una diferencia máxima de 5·10⁻⁸ por el redondeo del CSV (`control-etapa-a.csv`).
+La compuerta de la etapa A no medía lo que se publica (revisión, punto 4.1). La medición nueva corrige tres cosas. Cada corrección es un parámetro de `estudio/relevamiento/medicion.py`. Con los valores por defecto, la medición da lo mismo que la etapa A: las 11.369 filas comparadas de las 5 variables coinciden con `resultados/etapa-a/pliegues.csv`, con una diferencia máxima de 5·10⁻⁸ por el redondeo del CSV (`control-etapa-a.csv`).
 
 **a. La anticipación publicada.** La publicación cuenta el día N como ⌈(hora − corrida más vieja de las entradas) / 24 h⌉: va de 24·(N−1)+1 a 24·N horas. Open-Meteo guarda solo anticipaciones fijas de 24 h en 24 h (`*_previous_dayN`). Por eso el día publicado se mide en sus dos bordes:
 
@@ -178,6 +178,7 @@ Quedaron fuera, y por qué:
 
 - **EMOS y BMA:** dan una distribución. Su pronóstico puntual es un promedio de modelos corregidos y con pesos, que ya cubren `ocf` y `regresion_hora`.
 - **Filtro de Kalman (el RAFK del SMN):** es un sesgo adaptativo, la misma familia que `ocf`.
+- **Pool lineal con transformación beta (Ranjan y Gneiting):** lo cubre la recalibración más simple de `promedio_recalibrado`.
 - **Análogos, bosques de cuantiles y redes:** en las fuentes necesitan de 1 a 10 años de entrenamiento. Acá el entrenamiento es de 90 días, o de hasta 365.
 - **Aprendizaje automático para eventos:** hay pocos eventos. En la etapa A hubo unas 245 ventanas de prueba con ráfaga y 430 con tormenta por día de anticipación.
 

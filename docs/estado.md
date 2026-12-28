@@ -10,7 +10,7 @@ Estudio aparte, pedido por el usuario a partir del punto 4.1 de la revisión. No
 - **Medición corregida:** el día publicado en sus dos bordes, cada estación sola y los modelos elegidos solo con el entrenamiento. Con los valores por defecto da lo mismo que la etapa A.
 - **Resultado:**
   - El viento que se publica hoy en Rosario Aero no pasa la compuerta en ningún día con la medición corregida.
-  - En viento, los candidatos que corrigen el sesgo por hora del día pasan en Rosario Aero en los días 3 a 7.
+  - En viento, en Rosario Aero, en cada día de 3 a 7 pasa al menos uno de los candidatos que corrigen el sesgo por hora del día. Ninguno pasa los 5 días: `regresion_hora` pasa 4.
   - En temperatura, lluvia, ráfagas y tormentas no pasa ningún método.
 - **Open-Meteo:** 355 llamadas: 353 para el día 0 de Rosario Aero y 2 de prueba. Quedaron en el contador compartido.
 - **Pruebas:** 23 pruebas nuevas en tiempogl-trabajos, que pasan. En el sitio no cambió código: lint, 239 pruebas de Vitest y compilación pasan.
