@@ -50,13 +50,21 @@ Cambio aparte: el «Paso 1» de «Cambio aparte: animación del pronóstico con 
 - El botón está deshabilitado en la última hora del WRF y en la anterior. 6 horas antes, está habilitado.
 - Nubosidad de ECMWF IFS, en escritorio: unos 17 s por hora en la primera vuelta y 456 pedidos para 7 horas, unos 65 bloques por hora, cerca de los 450 del plan. La segunda vuelta no pidió nada.
 - Sin parpadeo entre cuadros. 90 s seguidos de animación, unos 115 cuadros, y el mapa sigue dibujando.
-- La revisión en producción va después del despliegue, en un commit aparte.
+
+**Revisado en producción** después del despliegue (`40d3c55`), el 28/12 de 20:21 a 20:36 UTC, desde la Mac, con la corrida de las 12 UTC de los tres modelos. En escritorio (1280×800) y en un marco de 390×844:
+
+- Paso de 1 h, con la precipitación de ECMWF IFS y la temperatura de GFS y del WRF: 2 vueltas en orden, de H+1 a H+6, y en cada cuadro el encabezado igual a la validez de la capa y a la barra. En la segunda vuelta, de 701 a 707 ms por cuadro y ningún pedido. En la primera, GFS tardó de 9,4 a 11,8 s por hora, con 36 o 37 pedidos.
+- Paso de 3 h, con GFS después de las 120 h: 2 cuadros, de 701 a 704 ms en la segunda vuelta y ningún pedido.
+- El botón está deshabilitado en la última hora del WRF y en la anterior, y habilitado 2 y 6 horas antes.
+- Nubosidad de ECMWF IFS: 461 pedidos `.om` para 7 horas en escritorio y 448 en el marco, cerca de los 450 del plan. De 16 a 20 s por hora en la primera vuelta y ningún pedido en la segunda.
+- Al pausar, en las 10 animaciones, queda el cuadro que se ve y el botón vuelve a «Reproducir las próximas 6 h». La consola no tiene errores.
+- En el marco, `webglcontextlost` no se disparó en 5 animaciones, nubosidad incluida. En la revisión local se había perdido una vez, en un marco armado sobre la página con el sitio abierto: dos mapas en la misma pestaña. No se repitió.
+- Al mover el deslizador con una precarga en curso quedan pedidos `.om` cortados: 17 con ECMWF y 31 o 32 con GFS. Son los de la precarga, como en la entrada del 22/12.
 
 ### Para después
 
 - En la primera vuelta, mientras espera una bajada lenta, nada dice que está esperando: el botón dice «Pausar» y el cuadro no cambia. Con la nubosidad de ECMWF IFS son unos 17 s. Está en `src/app.ts`.
 - La prueba «con el satélite no se pide ningún archivo .om» de `e2e/precarga.spec.ts` falla a veces en celular: un pedido de más después de volver a lo observado. Ya pasó en la etapa B de la Fase 8.
-- En la revisión en Chrome, una vez, el mapa perdió el contexto WebGL y quedó en blanco. Fue en el primer marco de 390×844, armado sobre la página con el sitio abierto: dos mapas en la misma pestaña. En pestañas nuevas no se repitió. En la revisión en producción, registrar `webglcontextlost` antes de apretar ▶.
 
 ## Revisión del código y textos del modelo propio · 28/12/2026
 
