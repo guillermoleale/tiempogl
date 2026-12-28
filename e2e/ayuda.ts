@@ -233,15 +233,17 @@ const ARCHIVO_WRF =
  * Sirve un WRF de prueba en lugar del bucket de datos: el índice y un archivo por
  * hora y variable, con el formato que publica el trabajo programado. La corrida
  * queda fija desde que se llama. Con `caido`, responde 500 a todo. Devuelve las
- * URLs pedidas y la corrida. Va después de `servirRayos`: Playwright prueba
- * primero la última ruta registrada.
+ * URLs pedidas, la corrida y `fallan`: las horas de validez (en ms) cuyos
+ * archivos responden 500, que la prueba puede llenar después. Va después de
+ * `servirRayos`: Playwright prueba primero la última ruta registrada.
  */
 export async function servirWrf(
   contexto: BrowserContext,
   host: string,
   caido = false,
-): Promise<{ readonly pedidas: string[]; readonly corrida: Date }> {
+): Promise<{ readonly pedidas: string[]; readonly corrida: Date; readonly fallan: Set<number> }> {
   const pedidas: string[] = [];
+  const fallan = new Set<number>();
   const corrida = corridaWrfDePrueba(Date.now());
   await contexto.route(`${host}/wrf/**`, async (ruta) => {
     const url = ruta.request().url();
@@ -273,17 +275,18 @@ export async function servirWrf(
     const [ca = 0, cm = 1, cd = 1, ch = 0, cmin = 0, va = 0, vm = 1, vd = 1, vh = 0, vmin = 0] = m
       .slice(1, 11)
       .map(Number);
+    const validez = new Date(Date.UTC(va, vm - 1, vd, vh, vmin));
+    if (fallan.has(validez.getTime())) {
+      await ruta.fulfill({ status: 500, headers: SIN_CORS });
+      return;
+    }
     await ruta.fulfill({
-      body: archivoWrfDePrueba(
-        m[11] ?? '',
-        new Date(Date.UTC(ca, cm - 1, cd, ch, cmin)),
-        new Date(Date.UTC(va, vm - 1, vd, vh, vmin)),
-      ),
+      body: archivoWrfDePrueba(m[11] ?? '', new Date(Date.UTC(ca, cm - 1, cd, ch, cmin)), validez),
       contentType: 'application/octet-stream',
       headers: SIN_CORS,
     });
   });
-  return { pedidas, corrida };
+  return { pedidas, corrida, fallan };
 }
 
 /** Verificación de prueba: el archivo publicado el 24/12/2026, con ICON sin el día 7. */

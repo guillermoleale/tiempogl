@@ -127,6 +127,64 @@ describe('Precarga', () => {
     expect(bajada.pedidos[1]?.senal.aborted).toBe(true);
   });
 
+  it('con la misma clave y otros archivos, empieza otra tanda', async () => {
+    const bajada = new BajadaFalsa();
+    const precarga = new Precarga(bajada.bajar);
+    precarga.iniciar('k', archivos('a', 'b'));
+    await esperar();
+    precarga.iniciar('k', archivos('a', 'c'));
+    await esperar();
+    expect(bajada.pedidos[0]?.senal.aborted).toBe(true);
+    expect(bajada.urls()).toEqual(['a', 'a']);
+  });
+
+  it('esperar avisa cuando termina cada archivo, el que se baja y los que siguen en cola', async () => {
+    const bajada = new BajadaFalsa();
+    const precarga = new Precarga(bajada.bajar);
+    precarga.iniciar('k', archivos('a', 'b'));
+    const resultados: string[] = [];
+    void precarga.esperar({ urlArchivo: 'b', variable: 'v' }).then((r) => resultados.push(`b:${r.estado}`));
+    void precarga.esperar({ urlArchivo: 'a', variable: 'v' }).then((r) => resultados.push(`a:${r.estado}`));
+    await esperar();
+    expect(resultados).toEqual([]);
+    bajada.pedidos[0]?.terminar();
+    await esperar();
+    expect(resultados).toEqual(['a:listo']);
+    bajada.pedidos[1]?.terminar();
+    await esperar();
+    expect(resultados).toEqual(['a:listo', 'b:listo']);
+    // Un archivo ya terminado responde enseguida.
+    expect(await precarga.esperar({ urlArchivo: 'a', variable: 'v' })).toEqual({ estado: 'listo' });
+  });
+
+  it('esperar da la falla con su motivo', async () => {
+    const precarga = new Precarga((url) => (url === 'a' ? Promise.reject(new Error('404')) : Promise.resolve()));
+    precarga.iniciar('k', archivos('a', 'b'));
+    expect(await precarga.esperar({ urlArchivo: 'a', variable: 'v' })).toEqual({ estado: 'fallo', motivo: '404' });
+    expect(await precarga.esperar({ urlArchivo: 'b', variable: 'v' })).toEqual({ estado: 'listo' });
+  });
+
+  it('esperar da un corte al descartar la tanda, al archivo que se baja y a los de la cola', async () => {
+    const bajada = new BajadaFalsa();
+    const precarga = new Precarga(bajada.bajar);
+    precarga.iniciar('k', archivos('a', 'b'));
+    await esperar();
+    const a = precarga.esperar({ urlArchivo: 'a', variable: 'v' });
+    const b = precarga.esperar({ urlArchivo: 'b', variable: 'v' });
+    precarga.iniciar('k2', archivos('x'));
+    expect(await a).toEqual({ estado: 'cortado' });
+    expect(await b).toEqual({ estado: 'cortado' });
+  });
+
+  it('esperar un archivo que no es de la tanda da un corte, sin pedirlo', async () => {
+    const bajada = new BajadaFalsa();
+    const precarga = new Precarga(bajada.bajar);
+    precarga.iniciar('k', archivos('a'));
+    await esperar();
+    expect(await precarga.esperar({ urlArchivo: 'z', variable: 'v' })).toEqual({ estado: 'cortado' });
+    expect(bajada.urls()).toEqual(['a']);
+  });
+
   it('un archivo que falla no frena los siguientes', async () => {
     const bajadas: string[] = [];
     const precarga = new Precarga((url) => {

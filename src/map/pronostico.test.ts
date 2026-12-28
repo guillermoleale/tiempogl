@@ -166,6 +166,72 @@ describe('PronosticoEnMapa', () => {
     expect([...mapa.opacidad.values()]).toEqual([0.3]);
   });
 
+  it('una capa que dio error no pasa a visible, aunque MapLibre la dé por cargada', () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    mapa.terminarCarga(A);
+    capa.mostrar(B);
+    const id = [...mapa.fuentes.entries()].find(([, f]) => f.url === B)?.[0];
+    mapa.emitir('error', { sourceId: id, error: new Error('respondió con el código 500') });
+    // MapLibre da por cargada una fuente cuyo pedido falló.
+    mapa.terminarCarga(B);
+    mapa.emitir('idle');
+    expect(capa.urlVisible).toBe(A);
+    expect(mapa.visibles()).toEqual([A]);
+    expect(capa.error).toBe('respondió con el código 500');
+    // Volver a pedir esa misma hora no borra el aviso ni la muestra.
+    capa.mostrar(B);
+    expect(capa.urlVisible).toBe(A);
+    expect(capa.error).toBe('respondió con el código 500');
+  });
+
+  it('preparar carga oculta y avisa; recién soltar la muestra', async () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    mapa.terminarCarga(A);
+    const lista = capa.preparar(B);
+    expect(capa.listaParaSoltar(B)).toBe(false);
+    mapa.terminarCarga(B);
+    expect(await lista).toEqual({ estado: 'listo' });
+    expect(capa.listaParaSoltar(B)).toBe(true);
+    mapa.emitir('idle');
+    expect(capa.urlVisible, 'cargada, sigue oculta hasta soltar').toBe(A);
+    expect(mapa.visibles()).toEqual([A]);
+    capa.soltar();
+    expect(capa.urlVisible).toBe(B);
+    expect(mapa.visibles()).toEqual([B]);
+    expect(mapa.fuentes.size).toBe(1);
+  });
+
+  it('preparar avisa el error de la capa, y soltar no la muestra', async () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    mapa.terminarCarga(A);
+    const lista = capa.preparar(B);
+    const id = [...mapa.fuentes.entries()].find(([, f]) => f.url === B)?.[0];
+    mapa.emitir('error', { sourceId: id, error: new Error('500') });
+    mapa.terminarCarga(B);
+    expect(await lista).toEqual({ estado: 'fallo', motivo: '500' });
+    expect(capa.listaParaSoltar(B)).toBe(false);
+    capa.soltar();
+    expect(capa.urlVisible).toBe(A);
+  });
+
+  it('pedir otra capa, o volver a la visible, descarta la preparada con un corte', async () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    mapa.terminarCarga(A);
+    const b = capa.preparar(B);
+    capa.mostrar(C);
+    expect(await b).toEqual({ estado: 'cortado' });
+    const c = capa.preparar(B);
+    capa.mostrar(A);
+    expect(await c).toEqual({ estado: 'cortado' });
+    expect(capa.urlPendiente).toBeNull();
+    expect(mapa.fuentes.size).toBe(1);
+    expect(mapa.visibles()).toEqual([A]);
+  });
+
   it('informa el error de la capa pendiente y avisa el cambio', () => {
     const { mapa, capa, cambios } = preparar();
     capa.mostrar(A);

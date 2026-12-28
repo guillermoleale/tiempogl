@@ -41,8 +41,9 @@ import {
   registrarProtocolos,
   urlCapa,
 } from './layers';
+import { Animacion, animable, type Parada, type Reloj } from './map/animacion';
 import { esperarMapaBase } from './map/mapaBase';
-import { horasParaPrecargar, Precarga } from './map/precarga';
+import { type ArchivoPrecarga, horasParaPrecargar, Precarga, type ResultadoCarga } from './map/precarga';
 import { PronosticoEnMapa } from './map/pronostico';
 import { PuntoEnMapa } from './map/punto';
 import { RayosEnMapa } from './map/rayos';
@@ -64,8 +65,16 @@ import {
   type VentanaRayos,
 } from './sources/rayos';
 import { mensajeError } from './sources/red';
-import { BarraTiempo } from './timeline/control';
-import { armarEje, buscarPasoCercano, type Eje, indiceUltimaImagen, type Paso, type PasoPronostico } from './timeline/eje';
+import { BarraTiempo, INTERVALO_ANIMACION_MS } from './timeline/control';
+import {
+  armarEje,
+  buscarPaso,
+  buscarPasoCercano,
+  type Eje,
+  indiceUltimaImagen,
+  type Paso,
+  type PasoPronostico,
+} from './timeline/eje';
 import { formatearDiaHora, formatearDistancia, formatearFechaUtc, formatearHora } from './timeline/formato';
 import { marcasHorizonte, tramoHorizonte } from './timeline/horizonte';
 import { cerrarCapas, esCelular, prepararCelular } from './ui/celular';
@@ -75,6 +84,14 @@ import { agregarLeyendaRayos, dibujarLeyenda, dibujarLeyendaPronostico } from '.
 import { dibujarSelector, dibujarSelectorPronostico } from './ui/selector';
 
 const HORA_MS = 3_600_000;
+
+const RELOJ: Reloj = {
+  ahora: () => performance.now(),
+  esperar: (ms) =>
+    new Promise((resolver) => {
+      setTimeout(resolver, ms);
+    }),
+};
 
 interface Elementos {
   readonly encabezado: HTMLElement;
@@ -101,6 +118,22 @@ interface CapaEfectiva {
   readonly capa: CapaPanel;
   readonly dominio: Dominio;
   readonly ensamble: boolean;
+}
+
+/** Hora de pronóstico que sigue a la elegida: la precarga baja su archivo y la animación muestra su capa. */
+interface HoraSiguiente {
+  readonly hora: Date;
+  /** Capa de esa hora, la misma URL que se pediría al elegirla. */
+  readonly urlCapa: string;
+  readonly archivo: ArchivoPrecarga;
+}
+
+/** Horas que siguen a una hora elegida, con su misma capa, dominio y corrida. */
+interface Tanda {
+  /** URL de la capa de la hora elegida. */
+  readonly clave: string;
+  readonly elegida: Date;
+  readonly horas: readonly HoraSiguiente[];
 }
 
 /** Fuente del aviso de fuentes a la que pertenecen los archivos de un dominio. */
@@ -176,6 +209,12 @@ class App {
   private readonly pronostico: PronosticoEnMapa;
   /** Horas que siguen a la elegida, bajadas de antemano al caché de la capa. */
   private readonly precarga = new Precarga(precargarCapa);
+  /** Animación de las horas siguientes a la elegida, mientras corre. */
+  private animacion: Animacion<HoraSiguiente> | null = null;
+  /** Hora elegida y cuadros de la animación, fijados al apretar ▶. */
+  private tandaAnimada: Tanda | null = null;
+  /** Por qué se pausó sola la animación. Se borra con la próxima acción del usuario. */
+  private avisoAnimacion: string | null = null;
   private readonly barra: BarraTiempo;
   private readonly marca: PuntoEnMapa;
   private readonly rayos: RayosEnMapa;
@@ -224,10 +263,22 @@ class App {
         this.panel.abrir();
       }
     });
-    this.barra = new BarraTiempo(ui.barra, (i) => {
-      this.siguiendoUltima = !this.barra.reproduciendo && i === indiceUltimaImagen(this.eje);
-      this.mostrar(i);
-    });
+    this.barra = new BarraTiempo(
+      ui.barra,
+      (i) => {
+        this.siguiendoUltima = !this.barra.reproduciendo && i === indiceUltimaImagen(this.eje);
+        this.avisoAnimacion = null;
+        this.mostrar(i);
+      },
+      {
+        reproducir: () => {
+          this.reproducirPronostico();
+        },
+        pausar: () => {
+          this.pausarPronostico();
+        },
+      },
+    );
     dibujarSelector(ui.selector, CAPAS_SATELITE, this.capa, (capa) => void this.cambiarCapa(capa), {
       capa: CAPA_RAYOS,
       activos: this.rayosActivos,
@@ -318,6 +369,7 @@ class App {
   }
 
   private async cambiarPronostico(modelo: ModeloPronostico, capa: CapaPronostico): Promise<void> {
+    this.avisoAnimacion = null;
     this.modelo = modelo;
     this.capaPronostico = capa;
     this.variableEfectiva = this.capaEfectiva(this.eje.pasos[this.indice] ?? null).capa.variable;
@@ -325,6 +377,9 @@ class App {
     // Primero las horas del dominio nuevo: con un eje sin pronóstico se perdería la hora elegida.
     // Mientras llegan, el encabezado ya avisa que la capa elegida está cargando.
     this.cargandoDominio = true;
+    // Un cambio de modelo o de variable pausa la animación. Va después de marcar
+    // que se cargan las horas nuevas, así no se precarga nada del modelo anterior.
+    this.barra.pausar();
     this.dibujar();
     this.revisarPrecarga();
     await Promise.all(this.dominiosEnUso().map((d) => this.pedirDominio(d.id)));
@@ -507,6 +562,23 @@ class App {
       VENTANA_OBSERVADA_MIN,
       PASO_OBSERVADO_MIN,
     );
+    if (this.animacion !== null) {
+      const visible = anterior === undefined ? -1 : buscarPaso(eje, anterior);
+      if (visible >= 0 && this.cuadrosVigentes(eje)) {
+        // Mientras los cuadros sigan valiendo, el refresco no toca la capa.
+        this.eje = eje;
+        this.indice = visible;
+        this.satelite.sincronizar(
+          this.capa,
+          eje.pasos.filter((p) => p.tipo === 'observado' && p.disponible).map((p) => p.hora),
+        );
+        this.barra.actualizar(eje, visible, marcasHorizonte(eje, ahora.getTime()));
+        this.dibujar();
+        return;
+      }
+      // Corrida nueva, o la hora elegida salió del eje: se pausa y sigue como siempre.
+      this.barra.pausar();
+    }
     let indice = anterior && !this.siguiendoUltima ? buscarPasoCercano(eje, anterior) : -1;
     if (indice < 0) indice = indiceUltimaImagen(eje);
     if (indice < 0) indice = eje.indiceCorte - 1;
@@ -610,6 +682,8 @@ class App {
    * el encabezado y la capa siguen mostrando la hora elegida.
    */
   private revisarPrecarga(): void {
+    // Mientras se anima, la tanda de la hora elegida queda anclada: no se corta ni se reinicia.
+    if (this.animacion !== null) return;
     const pedida = this.urlPronosticoPedida;
     const capaArchivo = pedida === null ? null : leerUrlCapa(pedida);
     const archivo = capaArchivo === null ? null : leerUrlArchivo(capaArchivo.urlArchivo);
@@ -622,16 +696,33 @@ class App {
       this.precarga.cancelar({ urlArchivo: capaArchivo.urlArchivo, variable: capaArchivo.variable });
       return;
     }
+    const tanda = this.tanda(pedida, this.eje);
+    if (tanda === null) {
+      this.precarga.cancelar(null);
+      return;
+    }
+    this.precarga.iniciar(tanda.clave, tanda.horas.map((h) => h.archivo));
+  }
+
+  /**
+   * Horas que siguen a la de esta capa, dentro de las `HORAS_PRECARGA`
+   * siguientes del eje, con su mismo dominio, corrida y variable. Son las que
+   * precarga la precarga y las que anima ▶. Null si la capa no es de la última
+   * corrida leída.
+   */
+  private tanda(urlElegida: string, eje: Eje): Tanda | null {
+    const capaArchivo = leerUrlCapa(urlElegida);
+    const archivo = capaArchivo === null ? null : leerUrlArchivo(capaArchivo.urlArchivo);
+    if (capaArchivo === null || archivo === null) return null;
     const meta = this.dominios.get(archivo.dominio)?.meta ?? null;
     const dominio = buscarDominio(archivo.dominio);
     if (meta === null || dominio === undefined || meta.horaCorrida.getTime() !== archivo.horaCorrida.getTime()) {
-      this.precarga.cancelar(null);
-      return;
+      return null;
     }
     // El modelo propio tiene archivo solo en las horas publicadas, no en todas las del eje.
     const propio = indicePropioMapa(meta);
     const horas = horasParaPrecargar(
-      this.eje.pasos.filter((p) => p.tipo === 'pronostico').map((p) => p.hora),
+      eje.pasos.filter((p) => p.tipo === 'pronostico').map((p) => p.hora),
       archivo.horaValidez,
       propio === null ? meta.horasValidez : propio.horas.map((h) => h.hora),
       (hora) => {
@@ -640,12 +731,112 @@ class App {
       },
       HORAS_PRECARGA,
     );
-    this.precarga.iniciar(
-      pedida,
-      horas.map((hora) => ({
-        urlArchivo: urlArchivo(dominio, archivo.horaCorrida, hora),
-        variable: capaArchivo.variable,
-      })),
+    return {
+      clave: urlElegida,
+      elegida: archivo.horaValidez,
+      horas: horas.map((hora) => {
+        const url = urlArchivo(dominio, archivo.horaCorrida, hora);
+        return {
+          hora,
+          urlCapa: urlCapa(dominio, url, capaArchivo.variable, hora, meta.horasValidez),
+          archivo: { urlArchivo: url, variable: capaArchivo.variable },
+        };
+      }),
+    };
+  }
+
+  /**
+   * ▶ en una hora de pronóstico: anima las horas que siguen a la elegida, las
+   * mismas que baja la precarga, fijadas ahora. La tanda de la precarga queda
+   * anclada a la hora elegida; si todavía no había arrancado, arranca.
+   */
+  private reproducirPronostico(): void {
+    const pedida = this.urlPronosticoPedida;
+    const tanda = pedida === null || this.cargandoDominio ? null : this.tanda(pedida, this.eje);
+    if (tanda === null || !animable(tanda.horas)) {
+      this.barra.pausar();
+      return;
+    }
+    this.avisoAnimacion = null;
+    this.siguiendoUltima = false;
+    // La hora elegida no se anima: si su capa todavía no se pidió, ya no hace falta.
+    if (this.esperaPronostico !== null) clearTimeout(this.esperaPronostico);
+    this.esperaPronostico = null;
+    this.precarga.iniciar(tanda.clave, tanda.horas.map((h) => h.archivo));
+    const animacion = new Animacion<HoraSiguiente>(
+      tanda.horas,
+      (h) => this.precarga.esperar(h.archivo),
+      {
+        cargar: (h) => this.pronostico.preparar(h.urlCapa),
+        mostrar: (h) => this.mostrarCuadro(h),
+      },
+      RELOJ,
+      INTERVALO_ANIMACION_MS,
+      (h, parada) => {
+        this.animacionParada(h, parada);
+      },
+    );
+    this.animacion = animacion;
+    this.tandaAnimada = tanda;
+    animacion.iniciar();
+    this.dibujar();
+  }
+
+  /** Muestra un cuadro ya cargado: la barra, el panel y el encabezado cambian con la capa. */
+  private mostrarCuadro(cuadro: HoraSiguiente): ResultadoCarga {
+    const indice = buscarPaso(this.eje, { tipo: 'pronostico', hora: cuadro.hora });
+    if (indice < 0) return { estado: 'cortado' };
+    if (!this.pronostico.listaParaSoltar(cuadro.urlCapa)) {
+      return { estado: 'fallo', motivo: this.pronostico.error ?? 'la capa no terminó de cargar' };
+    }
+    // Primero el estado y después la capa: al cambiar la capa se redibuja todo de una vez.
+    this.indice = indice;
+    this.urlPronosticoPedida = cuadro.urlCapa;
+    this.avisoPronostico = null;
+    this.barra.marcar(indice);
+    this.panel.fijarHora(cuadro.hora);
+    this.pronostico.soltar();
+    return { estado: 'listo' };
+  }
+
+  /** La animación se paró sola: por una falla lo dice el encabezado; por un corte, nada. */
+  private animacionParada(cuadro: HoraSiguiente, parada: Parada): void {
+    if (parada.estado === 'fallo') {
+      const efectiva = this.capaEfectiva({ tipo: 'pronostico', hora: cuadro.hora });
+      this.avisoAnimacion =
+        `La animación quedó en pausa: no se pudo cargar ${efectiva.capa.nombre} · ${efectiva.dominio.nombre} ` +
+        `de las ${formatearDiaHora(cuadro.hora)} (${parada.motivo}).`;
+    }
+    this.barra.pausar();
+    this.pausarPronostico();
+  }
+
+  /**
+   * Pausa la animación del pronóstico. Queda el cuadro que se ve, el que se
+   * cargaba oculto se descarta y vuelve la precarga normal desde ese cuadro.
+   */
+  private pausarPronostico(): void {
+    const animacion = this.animacion;
+    if (animacion === null) return;
+    animacion.detener();
+    this.animacion = null;
+    this.tandaAnimada = null;
+    // La capa del cuadro que se ve, o la de la hora elegida si todavía no se vio ninguno.
+    const pedida = this.urlPronosticoPedida;
+    if (pedida !== null) this.pronostico.mostrar(pedida);
+    this.dibujar();
+    this.revisarPrecarga();
+  }
+
+  /** Los cuadros fijados al apretar ▶ siguen valiendo en este eje: misma corrida, misma capa y la hora elegida en el eje. */
+  private cuadrosVigentes(eje: Eje): boolean {
+    const fijada = this.tandaAnimada;
+    if (fijada === null || buscarPaso(eje, { tipo: 'pronostico', hora: fijada.elegida }) < 0) return false;
+    const actual = this.tanda(fijada.clave, eje);
+    return (
+      actual !== null &&
+      actual.horas.length === fijada.horas.length &&
+      actual.horas.every((h, i) => h.urlCapa === fijada.horas[i]?.urlCapa)
     );
   }
 
@@ -786,6 +977,10 @@ class App {
     const paso = this.eje.pasos[this.indice] ?? null;
     const visible = this.pronosticoVisible();
     const efectiva = this.capaEfectiva(paso);
+    const pedida = this.urlPronosticoPedida;
+    const tanda =
+      paso?.tipo === 'pronostico' && pedida !== null && !this.cargandoDominio ? this.tanda(pedida, this.eje) : null;
+    this.barra.fijarAnimable(tanda !== null && animable(tanda.horas));
     const raiz = document.documentElement.dataset;
     raiz['horaTile'] = this.horaTileVisible ?? '';
     raiz['capaOm'] = this.pronostico.urlVisible ?? '';
@@ -825,7 +1020,9 @@ class App {
           this.cargandoDominio ||
           (this.urlPronosticoPedida !== null && this.pronostico.urlVisible !== this.urlPronosticoPedida),
         aviso:
-          this.avisoPronostico ?? (errorCapa === null ? null : `No se pudo cargar la capa de pronóstico: ${errorCapa}`),
+          this.avisoAnimacion ??
+          this.avisoPronostico ??
+          (errorCapa === null ? null : `No se pudo cargar la capa de pronóstico: ${errorCapa}`),
         enCurso,
         verificacion: this.verificacion.datos,
         propio: this.indicePropio(),

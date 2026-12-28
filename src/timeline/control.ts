@@ -1,9 +1,11 @@
+import { HORAS_PRECARGA } from '../config';
 import { el } from '../ui/dom';
-import { type Eje, indicesConImagen } from './eje';
+import { type Eje, indicesConImagen, type Paso } from './eje';
 import { formatearDiaHora, formatearHora } from './formato';
 import { MARCA_TRAMO, type MarcaHorizonte } from './horizonte';
 
-const INTERVALO_ANIMACION_MS = 700;
+/** Tiempo mínimo a la vista de cada cuadro de una animación, observada o de pronóstico. */
+export const INTERVALO_ANIMACION_MS = 700;
 
 const COLOR = {
   conImagen: '#2b6cb0',
@@ -23,14 +25,46 @@ export function gradientePista(eje: Eje): string {
   return `linear-gradient(to right, ${paradas.join(', ')})`;
 }
 
+export interface EstadoBotonReproducir {
+  readonly rotulo: string;
+  readonly habilitado: boolean;
+}
+
+/**
+ * Qué dice el botón ▶ según el paso elegido. En lo observado anima ese tramo;
+ * en una hora de pronóstico, las horas siguientes que baja la precarga, si hay
+ * al menos 2 (`animable`).
+ */
+export function estadoBotonReproducir(
+  paso: Paso | undefined,
+  animable: boolean,
+  reproduciendo: boolean,
+): EstadoBotonReproducir {
+  if (reproduciendo) return { rotulo: 'Pausar', habilitado: true };
+  if (paso?.tipo !== 'pronostico') return { rotulo: 'Reproducir lo observado', habilitado: true };
+  return animable
+    ? { rotulo: `Reproducir las próximas ${String(HORAS_PRECARGA)} h`, habilitado: true }
+    : { rotulo: `No hay horas para animar en las próximas ${String(HORAS_PRECARGA)} h`, habilitado: false };
+}
+
+/** La animación del pronóstico, que corre la app. */
+export interface ReproductorPronostico {
+  reproducir(): void;
+  pausar(): void;
+}
+
 /**
  * Barra de tiempo: deslizador sobre los pasos del eje, botones de paso a paso
- * y reproducción del tramo observado.
+ * y reproducción. La del tramo observado la hace la barra; la del pronóstico,
+ * la app (`ReproductorPronostico`).
  */
 export class BarraTiempo {
   private eje: Eje = { pasos: [], indiceCorte: 0 };
   private indice = -1;
   private temporizador: ReturnType<typeof setInterval> | null = null;
+  /** Desde la hora elegida hay al menos 2 horas de pronóstico para animar. */
+  private animable = false;
+  private animandoPronostico = false;
   private readonly rango: HTMLInputElement;
   private readonly pista: HTMLDivElement;
   private readonly marcaAhora: HTMLDivElement;
@@ -41,6 +75,7 @@ export class BarraTiempo {
   constructor(
     private readonly contenedor: HTMLElement,
     private readonly alElegir: (indice: number) => void,
+    private readonly pronostico: ReproductorPronostico,
   ) {
     this.botonReproducir = el('button', {
       clase: 'reproducir',
@@ -56,8 +91,9 @@ export class BarraTiempo {
     this.salida = el('output', { clase: 'hora-elegida' });
 
     this.botonReproducir.addEventListener('click', () => {
-      if (this.temporizador === null) this.reproducir();
-      else this.pausar();
+      if (this.reproduciendo) this.pausar();
+      else if (this.eje.pasos[this.indice]?.tipo === 'pronostico') this.reproducirPronostico();
+      else this.reproducir();
     });
     anterior.addEventListener('click', () => {
       this.pausar();
@@ -83,7 +119,7 @@ export class BarraTiempo {
   }
 
   get reproduciendo(): boolean {
-    return this.temporizador !== null;
+    return this.temporizador !== null || this.animandoPronostico;
   }
 
   /**
@@ -111,7 +147,9 @@ export class BarraTiempo {
     this.contenedor.dataset['cuadros'] = String(indicesConImagen(eje).length);
     this.contenedor.dataset['corte'] = String(eje.indiceCorte);
     this.mostrarSalida();
-    if (this.reproduciendo && indicesConImagen(eje).length === 0) this.pausar();
+    // Sin imágenes no hay animación de lo observado. La del pronóstico la para la app.
+    if (this.temporizador !== null && indicesConImagen(eje).length === 0) this.pausar();
+    this.dibujarBoton();
   }
 
   elegir(indice: number): void {
@@ -120,14 +158,27 @@ export class BarraTiempo {
     this.indice = Math.min(n - 1, Math.max(0, indice));
     this.rango.value = String(this.indice);
     this.mostrarSalida();
+    this.dibujarBoton();
     this.alElegir(this.indice);
+  }
+
+  /** Mueve la barra a un paso sin avisar a `alElegir`: cada cuadro de la animación del pronóstico. */
+  marcar(indice: number): void {
+    this.indice = indice;
+    this.rango.value = String(Math.max(0, indice));
+    this.mostrarSalida();
+  }
+
+  /** Desde la hora elegida hay al menos 2 horas de pronóstico para animar. */
+  fijarAnimable(animable: boolean): void {
+    if (animable === this.animable) return;
+    this.animable = animable;
+    this.dibujarBoton();
   }
 
   reproducir(): void {
     const cuadros = indicesConImagen(this.eje);
     if (cuadros.length === 0) return;
-    this.botonReproducir.textContent = '❚❚';
-    this.botonReproducir.setAttribute('aria-label', 'Pausar');
     this.contenedor.dataset['reproduciendo'] = 'si';
     const avanzar = (): void => {
       const actuales = indicesConImagen(this.eje);
@@ -142,14 +193,36 @@ export class BarraTiempo {
     // Si ya está en el último cuadro, arranca desde el principio.
     avanzar();
     this.temporizador = setInterval(avanzar, INTERVALO_ANIMACION_MS);
+    this.dibujarBoton();
   }
 
+  /** Para la animación que esté corriendo, la de lo observado o la del pronóstico. */
   pausar(): void {
     if (this.temporizador !== null) clearInterval(this.temporizador);
     this.temporizador = null;
-    this.botonReproducir.textContent = '▶';
-    this.botonReproducir.setAttribute('aria-label', 'Reproducir lo observado');
+    const animaba = this.animandoPronostico;
+    this.animandoPronostico = false;
     this.contenedor.dataset['reproduciendo'] = 'no';
+    this.dibujarBoton();
+    if (animaba) this.pronostico.pausar();
+  }
+
+  private reproducirPronostico(): void {
+    if (!this.animable) return;
+    this.animandoPronostico = true;
+    this.contenedor.dataset['reproduciendo'] = 'si';
+    this.dibujarBoton();
+    this.pronostico.reproducir();
+  }
+
+  private dibujarBoton(): void {
+    const estado = estadoBotonReproducir(this.eje.pasos[this.indice], this.animable, this.reproduciendo);
+    this.botonReproducir.textContent = this.reproduciendo ? '❚❚' : '▶';
+    this.botonReproducir.setAttribute('aria-label', estado.rotulo);
+    this.botonReproducir.disabled = !estado.habilitado;
+    // Deshabilitado, el rótulo dice por qué también a quien no usa lector de pantalla.
+    if (estado.habilitado) this.botonReproducir.removeAttribute('title');
+    else this.botonReproducir.title = estado.rotulo;
   }
 
   private mostrarSalida(): void {

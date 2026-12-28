@@ -2,6 +2,49 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Animación de las próximas 6 horas de pronóstico · 28/12/2026
+
+Cambio aparte: el «Paso 1» de «Cambio aparte: animación del pronóstico con datos por zona», en `PLAN.md`. En el mismo cambio se arreglaron los hallazgos 4.2 y 4.6 de `docs/revision-2026-12-28.md`, porque rompían la animación. Las decisiones del 24/12 no cambiaron.
+
+**Criterio de aceptación cumplido:** `e2e/animacion-pronostico.spec.ts`, en escritorio y celular, reproduce con el WRF de prueba y con la precipitación real de ECMWF IFS. Recorre las 6 horas en orden y sin huecos durante 2 vueltas. El encabezado de cada cuadro coincide con la validez de la capa y con la hora de la barra. Todo lo pedido cae entre H y H+6, ningún rango de un `.om` se pide dos veces y la segunda vuelta no pide nada. En la última hora del WRF, el botón queda deshabilitado.
+
+**Qué hace:**
+
+- En una hora de pronóstico, ▶ dice «Reproducir las próximas 6 h». Anima las horas que elige la precarga, de H+1 a H+6, y vuelve a H+1. En lo observado sigue como antes.
+- Con menos de 2 cuadros, el botón queda deshabilitado con «No hay horas para animar en las próximas 6 h».
+- Cada cuadro espera a que la precarga termine su archivo y a que la capa oculta cargue. La barra, el encabezado y la capa cambian juntos, con al menos 700 ms por cuadro. Mientras se reproduce, la tanda de la precarga queda anclada.
+- Si falla un archivo o la capa, la animación se pausa y el encabezado dice qué hora no cargó y por qué.
+- Pausan ‹ ›, el deslizador, otro modelo, otra capa, el satélite, una corrida nueva o que la hora salga del eje. Al pausar queda el cuadro que se ve y vuelve la precarga normal. El refresco de cada minuto no corta la animación mientras los cuadros sigan valiendo.
+- Parpadeo: se vio en Chrome. Justo después del cambio de capa, solo se veía el mapa base. La capa nueva ahora entra sin la transición de opacidad de MapLibre, también en el paso a paso a mano. Resuelve el primer renglón «para después» de la precarga del 22/12.
+
+**Hallazgos de la revisión:**
+
+- 4.2: una hora que no carga ya no pasa a visible. `revisarPendiente` no cambia la capa si hubo un error, y volver a pedir la misma hora no borra el aviso.
+- 4.6: en `src/layers/rejillas.ts`, cada bajada tiene su propio corte. Cortar la precarga ya no corta una bajada que también espera la capa. Si nadie más la espera, se corta y se vuelve a pedir la próxima vez.
+
+**Archivos:** `src/map/animacion.ts` (nuevo, sin DOM), `src/map/precarga.ts` (`esperar(archivo)`), `src/map/pronostico.ts` (`preparar` y `soltar`), `src/layers/rejillas.ts`, `src/timeline/control.ts` y `src/app.ts`. No hay constantes nuevas: los 700 ms son los de lo observado.
+
+**Pruebas:**
+
+- Vitest: 239 pruebas en 29 archivos. Suman los cuadros con paso de 1, 3 y 6 h, el cambio de paso a las 90 h, el final de la corrida, el corte de 5 días y el botón. También la animación con un reloj falso, `esperar` de la precarga, `preparar` y `soltar`, y 4.2 y 4.6. Sin los arreglos, las pruebas de 4.2 y 4.6 fallan.
+- `e2e/animacion-pronostico.spec.ts`: 4 de 4 en escritorio y celular. La cuarta hace fallar H+3 del WRF de prueba: la animación se pausa en H+2 con el aviso, y al pasar a H+3 la capa sigue en H+2 (4.2). `e2e/precarga.spec.ts` y `e2e/pronostico.spec.ts` ahora vuelven a lo observado con el deslizador.
+- Suite e2e completa, en escritorio y celular: 92 pasaron, 3 se saltearon a propósito y 1 falló. La que falló es la precarga con el satélite en celular: pidió un archivo de más, como en la etapa B de la Fase 8. Sola, pasó 5 de 5. Lint y compilación pasan.
+
+**Revisado en Chrome** contra la vista previa local, en escritorio (1280×800) y en un marco de 390×844:
+
+- Paso de 1 h, con la precipitación de ECMWF IFS y la temperatura de GFS y del WRF: 2 vueltas en orden y el encabezado igual a la barra en cada cuadro. Desde la segunda vuelta, unos 750 ms por cuadro y ningún pedido. La primera vuelta va al ritmo de las bajadas: con GFS, unos 10 s por hora.
+- Paso de 3 h, con ECMWF IFS en escritorio y con GFS en el marco: 2 cuadros y ningún pedido en la segunda vuelta.
+- El botón está deshabilitado en la última hora del WRF y en la anterior. 6 horas antes, está habilitado.
+- Nubosidad de ECMWF IFS, en escritorio: unos 17 s por hora en la primera vuelta y 456 pedidos para 7 horas, unos 65 bloques por hora, cerca de los 450 del plan. La segunda vuelta no pidió nada.
+- Sin parpadeo entre cuadros. 90 s seguidos de animación, unos 115 cuadros, y el mapa sigue dibujando.
+- La revisión en producción va después del despliegue, en un commit aparte.
+
+### Para después
+
+- En la primera vuelta, mientras espera una bajada lenta, nada dice que está esperando: el botón dice «Pausar» y el cuadro no cambia. Con la nubosidad de ECMWF IFS son unos 17 s. Está en `src/app.ts`.
+- La prueba «con el satélite no se pide ningún archivo .om» de `e2e/precarga.spec.ts` falla a veces en celular: un pedido de más después de volver a lo observado. Ya pasó en la etapa B de la Fase 8.
+- En la revisión en Chrome, una vez, el mapa perdió el contexto WebGL y quedó en blanco. Fue en el primer marco de 390×844, armado sobre la página con el sitio abierto: dos mapas en la misma pestaña. En pestañas nuevas no se repitió. En la revisión en producción, registrar `webglcontextlost` antes de apretar ▶.
+
 ## Revisión del código y textos del modelo propio · 28/12/2026
 
 No es una fase de `PLAN.md`: es una revisión pedida por el usuario y la corrección de textos que salió de ella.

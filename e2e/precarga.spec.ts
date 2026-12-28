@@ -135,9 +135,9 @@ test.describe('precarga de las horas siguientes', () => {
     await page.locator('#barra-tiempo input[type=range]').fill(String(indices.get(elegida)));
     await esperarHora(page, elegida);
 
-    // De vuelta en lo observado, se corta la precarga y no se pide nada más.
-    await page.getByRole('button', { name: 'Reproducir lo observado' }).click();
-    await page.getByRole('button', { name: 'Pausar' }).click();
+    // De vuelta en lo observado, con el deslizador, se corta la precarga y no se pide nada más.
+    const corte = Number(await page.locator('#barra-tiempo').getAttribute('data-corte'));
+    await page.locator('#barra-tiempo input[type=range]').fill(String(corte - 1));
     await expect(page.locator('#encabezado')).toHaveAttribute('data-tipo', 'observado');
     const desde = Date.now();
     await page.waitForTimeout(10_000);

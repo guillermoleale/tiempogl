@@ -169,9 +169,9 @@ test.describe('capas de pronóstico', () => {
       description: [h0, h1, h2, tres].map((t) => (t === undefined ? '-' : iso(new Date(t)))).join(', '),
     });
 
-    // De vuelta en lo observado, no queda capa de pronóstico.
-    await page.getByRole('button', { name: 'Reproducir lo observado' }).click();
-    await page.getByRole('button', { name: 'Pausar' }).click();
+    // De vuelta en lo observado, con el deslizador, no queda capa de pronóstico.
+    const corte = Number(await page.locator('#barra-tiempo').getAttribute('data-corte'));
+    await rango.fill(String(corte - 1));
     await expect(c.encabezado).toHaveAttribute('data-tipo', 'observado');
     await expect(page.locator('html')).toHaveAttribute('data-capa-om', '');
   });

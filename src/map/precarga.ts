@@ -1,6 +1,8 @@
 // Precarga de las horas de pronóstico que siguen a la elegida. Solo llena el
 // caché de la capa: no muestra nada ni cambia el encabezado. Todo en UTC.
 
+import { mensajeError } from '../sources/red';
+
 const HORA_MS = 3_600_000;
 
 /**
@@ -36,8 +38,31 @@ export interface ArchivoPrecarga {
 /** Baja al caché los datos de una variable de un archivo. */
 export type BajarArchivo = (urlArchivo: string, variable: string, senal: AbortSignal) => Promise<void>;
 
+/**
+ * Cómo terminó la carga de un archivo o de una capa. `cortado` no es una falla:
+ * se descartó antes de terminar, porque se pidió otra cosa.
+ */
+export type ResultadoCarga =
+  | { readonly estado: 'listo' }
+  | { readonly estado: 'fallo'; readonly motivo: string }
+  | { readonly estado: 'cortado' };
+
+const LISTO: ResultadoCarga = { estado: 'listo' };
+const CORTADO: ResultadoCarga = { estado: 'cortado' };
+
 function mismoArchivo(a: ArchivoPrecarga, b: ArchivoPrecarga): boolean {
   return a.urlArchivo === b.urlArchivo && a.variable === b.variable;
+}
+
+function claveArchivo(a: ArchivoPrecarga): string {
+  return `${a.urlArchivo}|${a.variable}`;
+}
+
+function mismaLista(a: readonly ArchivoPrecarga[], b: readonly ArchivoPrecarga[]): boolean {
+  return a.length === b.length && a.every((x, i) => {
+    const y = b[i];
+    return y !== undefined && mismoArchivo(x, y);
+  });
 }
 
 interface Bajando {
@@ -45,13 +70,29 @@ interface Bajando {
   readonly control: AbortController;
 }
 
+/** Aviso de cómo terminó un archivo de la tanda. Se resuelve una sola vez. */
+class Espera {
+  private resolver: ((r: ResultadoCarga) => void) | null = null;
+  readonly promesa = new Promise<ResultadoCarga>((r) => {
+    this.resolver = r;
+  });
+
+  terminar(resultado: ResultadoCarga): void {
+    this.resolver?.(resultado);
+    this.resolver = null;
+  }
+}
+
 /**
  * Baja archivos de a uno, en el orden dado. Cada tanda tiene una clave: la URL
- * de la capa elegida. Con la misma clave no se repite ni se reintenta nada; una
- * clave nueva, o `cancelar`, descarta lo pendiente.
+ * de la capa elegida. Con la misma clave y los mismos archivos no se repite ni
+ * se reintenta nada; una clave nueva, otros archivos, o `cancelar`, descartan lo
+ * pendiente.
  */
 export class Precarga {
   private clave: string | null = null;
+  private archivos: readonly ArchivoPrecarga[] = [];
+  private esperas = new Map<string, Espera>();
   private recorrido: AbortController | null = null;
   private readonly bajando = new Set<Bajando>();
 
@@ -64,12 +105,23 @@ export class Precarga {
 
   /** Precarga estos archivos para esta clave, salvo que ya sea la tanda actual. */
   iniciar(clave: string, archivos: readonly ArchivoPrecarga[]): void {
-    if (clave === this.clave) return;
+    if (clave === this.clave && mismaLista(archivos, this.archivos)) return;
     this.cancelar(null);
     this.clave = clave;
+    this.archivos = [...archivos];
+    const esperas = new Map(archivos.map((a) => [claveArchivo(a), new Espera()]));
+    this.esperas = esperas;
     const recorrido = new AbortController();
     this.recorrido = recorrido;
-    void this.recorrer(archivos, recorrido.signal);
+    void this.recorrer(archivos, esperas, recorrido.signal);
+  }
+
+  /**
+   * Cómo terminó un archivo de la tanda actual: al terminar, al fallar o al
+   * descartarse la tanda. Un archivo que no es de la tanda da `cortado`.
+   */
+  esperar(archivo: ArchivoPrecarga): Promise<ResultadoCarga> {
+    return this.esperas.get(claveArchivo(archivo))?.promesa ?? Promise.resolve(CORTADO);
   }
 
   /**
@@ -79,6 +131,9 @@ export class Precarga {
    */
   cancelar(conservar: ArchivoPrecarga | null): void {
     this.clave = null;
+    this.archivos = [];
+    for (const espera of this.esperas.values()) espera.terminar(CORTADO);
+    this.esperas = new Map();
     this.recorrido?.abort();
     this.recorrido = null;
     for (const b of this.bajando) {
@@ -86,16 +141,24 @@ export class Precarga {
     }
   }
 
-  private async recorrer(archivos: readonly ArchivoPrecarga[], senal: AbortSignal): Promise<void> {
+  private async recorrer(
+    archivos: readonly ArchivoPrecarga[],
+    esperas: ReadonlyMap<string, Espera>,
+    senal: AbortSignal,
+  ): Promise<void> {
     for (const archivo of archivos) {
       if (senal.aborted) return;
+      const espera = esperas.get(claveArchivo(archivo));
       const bajando: Bajando = { archivo, control: new AbortController() };
       this.bajando.add(bajando);
       try {
         await this.bajar(archivo.urlArchivo, archivo.variable, bajando.control.signal);
-      } catch {
-        // Una precarga que falla o se corta no se avisa ni se reintenta: la capa
-        // pide el archivo cuando se elige esa hora, y ahí sí se informa el error.
+        espera?.terminar(LISTO);
+      } catch (error) {
+        // Una precarga que falla o se corta no se reintenta. La falla la ve solo
+        // quien espera ese archivo (la animación); si no, la capa pide el archivo
+        // cuando se elige esa hora, y ahí se informa el error.
+        espera?.terminar(bajando.control.signal.aborted ? CORTADO : { estado: 'fallo', motivo: mensajeError(error) });
       } finally {
         this.bajando.delete(bajando);
       }

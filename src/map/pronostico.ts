@@ -1,12 +1,24 @@
 import type { MapLibreMap } from 'maplibre-gl';
 import { atribucionCapa } from '../layers';
 import { capaDebajoDeRotulos } from './orden';
+import type { ResultadoCarga } from './precarga';
 
 const PREFIJO = 'pronostico-';
+const LISTA: ResultadoCarga = { estado: 'listo' };
+const CORTADA: ResultadoCarga = { estado: 'cortado' };
 
 interface Cargada {
   readonly id: string;
   readonly url: string;
+}
+
+interface Pendiente extends Cargada {
+  /** Pedida con `preparar`: al terminar de cargar espera `soltar` para mostrarse. */
+  retener: boolean;
+  /** Terminó de cargar y espera `soltar`. */
+  lista: boolean;
+  /** Avisa a quien la pidió con `preparar` cómo terminó la carga. */
+  avisar: ((resultado: ResultadoCarga) => void) | null;
 }
 
 /**
@@ -17,7 +29,7 @@ interface Cargada {
  */
 export class PronosticoEnMapa {
   private visible: Cargada | null = null;
-  private pendiente: Cargada | null = null;
+  private pendiente: Pendiente | null = null;
   private contador = 0;
   private errorPendiente: string | null = null;
 
@@ -35,6 +47,7 @@ export class PronosticoEnMapa {
     mapa.on('error', (e: { sourceId?: string; error?: unknown }) => {
       if (this.pendiente === null || e.sourceId !== this.pendiente.id) return;
       this.errorPendiente = e.error instanceof Error ? e.error.message : String(e.error);
+      this.avisarPendiente({ estado: 'fallo', motivo: this.errorPendiente });
       this.alCambiar();
     });
   }
@@ -57,17 +70,67 @@ export class PronosticoEnMapa {
   /** Pide mostrar esta capa, o ninguna con null. */
   mostrar(url: string | null): void {
     if (url === null) {
-      this.quitar(this.pendiente);
+      this.descartarPendiente();
       this.quitar(this.visible);
-      this.pendiente = null;
       this.visible = null;
       this.errorPendiente = null;
       this.alCambiar();
       return;
     }
-    if (url === this.pendiente?.url) return;
-    this.quitar(this.pendiente);
-    this.pendiente = null;
+    const pendiente = this.pendiente;
+    if (url === pendiente?.url) {
+      // Si la estaba preparando la animación, deja de esperar `soltar`.
+      if (pendiente.retener) {
+        this.avisarPendiente(CORTADA);
+        pendiente.retener = false;
+        this.revisarPendiente();
+      }
+      return;
+    }
+    this.pedir(url, false);
+  }
+
+  /**
+   * Carga oculta esta capa, sin mostrarla: la muestra `soltar`. La promesa dice
+   * si quedó lista, si falló o si se descartó porque se pidió otra.
+   */
+  preparar(url: string): Promise<ResultadoCarga> {
+    if (url === this.pendiente?.url) {
+      this.avisarPendiente(CORTADA);
+      this.pendiente.retener = true;
+    } else {
+      this.pedir(url, true);
+    }
+    const pendiente = this.pendiente;
+    // Ya es la que se ve.
+    if (pendiente === null) return Promise.resolve(LISTA);
+    const promesa = new Promise<ResultadoCarga>((resolver) => {
+      pendiente.avisar = resolver;
+    });
+    if (this.errorPendiente !== null) this.avisarPendiente({ estado: 'fallo', motivo: this.errorPendiente });
+    else this.revisarPendiente();
+    return promesa;
+  }
+
+  /** `preparar` dejó lista esta capa, sin error: `soltar` la muestra. */
+  listaParaSoltar(url: string): boolean {
+    return this.pendiente?.url === url && this.pendiente.lista && this.errorPendiente === null;
+  }
+
+  /** Muestra la capa que dejó lista `preparar`. Sin una lista, o con error, no hace nada. */
+  soltar(): void {
+    const pendiente = this.pendiente;
+    if (pendiente !== null && this.listaParaSoltar(pendiente.url)) this.cambiar();
+  }
+
+  fijarOpacidad(opacidad: number): void {
+    this.opacidad = opacidad;
+    if (this.visible !== null) this.mapa.setPaintProperty(this.visible.id, 'raster-opacity', opacidad);
+  }
+
+  /** Reemplaza la pendiente por la capa de esta URL; si es la visible, solo descarta la pendiente. */
+  private pedir(url: string, retener: boolean): void {
+    this.descartarPendiente();
     this.errorPendiente = null;
     if (url === this.visible?.url) {
       this.alCambiar();
@@ -76,28 +139,62 @@ export class PronosticoEnMapa {
     this.contador += 1;
     const id = `${PREFIJO}${String(this.contador)}`;
     this.mapa.addSource(id, { type: 'raster', url, attribution: atribucionCapa(url) });
+    // Sin transición de opacidad: con la de 300 ms de MapLibre, al quitar la capa
+    // anterior se veía el mapa base un instante en cada cambio de hora.
     this.mapa.addLayer(
-      { id, type: 'raster', source: id, paint: { 'raster-opacity': 0, 'raster-fade-duration': 0 } },
+      {
+        id,
+        type: 'raster',
+        source: id,
+        paint: {
+          'raster-opacity': 0,
+          'raster-opacity-transition': { duration: 0, delay: 0 },
+          'raster-fade-duration': 0,
+        },
+      },
       capaDebajoDeRotulos(this.mapa),
     );
-    this.pendiente = { id, url };
+    this.pendiente = { id, url, retener, lista: false, avisar: null };
     this.alCambiar();
-  }
-
-  fijarOpacidad(opacidad: number): void {
-    this.opacidad = opacidad;
-    if (this.visible !== null) this.mapa.setPaintProperty(this.visible.id, 'raster-opacity', opacidad);
   }
 
   private revisarPendiente(): void {
     const pendiente = this.pendiente;
     if (pendiente === null || this.mapa.getSource(pendiente.id) === undefined) return;
+    // MapLibre da por cargada una fuente cuyo pedido falló: con error, la capa no se muestra.
+    if (this.errorPendiente !== null) return;
     if (!this.mapa.isSourceLoaded(pendiente.id)) return;
+    if (pendiente.retener) {
+      pendiente.lista = true;
+      this.avisarPendiente(LISTA);
+      return;
+    }
+    this.cambiar();
+  }
+
+  /** La pendiente pasa a ser la visible. */
+  private cambiar(): void {
+    const pendiente = this.pendiente;
+    if (pendiente === null) return;
     this.mapa.setPaintProperty(pendiente.id, 'raster-opacity', this.opacidad);
     this.quitar(this.visible);
-    this.visible = pendiente;
+    this.visible = { id: pendiente.id, url: pendiente.url };
     this.pendiente = null;
     this.alCambiar();
+  }
+
+  private avisarPendiente(resultado: ResultadoCarga): void {
+    const pendiente = this.pendiente;
+    const avisar = pendiente?.avisar ?? null;
+    if (pendiente === null || avisar === null) return;
+    pendiente.avisar = null;
+    avisar(resultado);
+  }
+
+  private descartarPendiente(): void {
+    this.avisarPendiente(CORTADA);
+    this.quitar(this.pendiente);
+    this.pendiente = null;
   }
 
   private quitar(capa: Cargada | null): void {

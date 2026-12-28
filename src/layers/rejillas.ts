@@ -60,30 +60,90 @@ export function leerUrlCapaRejilla(url: string): CapaRejilla | null {
   return { esquema, urlArchivo, variable, tile: { z, x, y } };
 }
 
-const rejillas = new Map<string, Promise<Rejilla>>();
+/**
+ * Bajada de un archivo, compartida entre la precarga y la capa. Tiene su propio
+ * corte: cada pedido con señal recibe solo su corte, y la bajada se corta
+ * recién cuando ya nadie la espera.
+ */
+interface Bajada {
+  readonly promesa: Promise<Rejilla>;
+  readonly control: AbortController;
+  /** Pedidos con señal que todavía la esperan. */
+  esperando: number;
+  /** La pidió alguien sin señal (la capa o el panel): ya no se corta. */
+  fija: boolean;
+}
+
+const rejillas = new Map<string, Bajada>();
 
 /**
  * Grilla de un archivo, del caché o bajada y leída. Un pedido que falla sale del
- * caché, así se puede volver a pedir. `senal` corta la bajada.
+ * caché, así se puede volver a pedir. `senal` corta este pedido; la bajada se
+ * corta solo si ningún otro pedido la espera.
  */
 function obtenerRejilla(url: string, senal?: AbortSignal): Promise<Rejilla> {
-  const guardada = rejillas.get(url);
-  if (guardada !== undefined) {
+  if (senal?.aborted === true) return Promise.reject(senal.reason as Error);
+  let bajada = rejillas.get(url);
+  if (bajada !== undefined) {
     // La más usada pasa al final: se descartan primero las del principio.
     rejillas.delete(url);
-    rejillas.set(url, guardada);
-    return guardada;
+    rejillas.set(url, bajada);
+  } else {
+    const control = new AbortController();
+    const nueva: Bajada = {
+      promesa: pedirDatosRejilla(url, control.signal).then(leerRejilla),
+      control,
+      esperando: 0,
+      fija: false,
+    };
+    nueva.promesa.catch(() => {
+      if (rejillas.get(url) === nueva) rejillas.delete(url);
+    });
+    rejillas.set(url, nueva);
+    for (const vieja of rejillas.keys()) {
+      if (rejillas.size <= REJILLAS_EN_CACHE) break;
+      rejillas.delete(vieja);
+    }
+    bajada = nueva;
   }
-  const promesa = pedirDatosRejilla(url, senal).then(leerRejilla);
-  promesa.catch(() => {
-    if (rejillas.get(url) === promesa) rejillas.delete(url);
+  if (senal === undefined) {
+    bajada.fija = true;
+    return bajada.promesa;
+  }
+  return esperarConCorte(url, bajada, senal);
+}
+
+/** Espera una bajada compartida; si `senal` corta, deja de esperarla y la corta si nadie más la espera. */
+function esperarConCorte(url: string, bajada: Bajada, senal: AbortSignal): Promise<Rejilla> {
+  bajada.esperando += 1;
+  return new Promise<Rejilla>((resolver, rechazar) => {
+    let esperandola = true;
+    /** Deja de esperar la bajada. Devuelve false si ya había dejado de esperarla. */
+    const salir = (): boolean => {
+      if (!esperandola) return false;
+      esperandola = false;
+      senal.removeEventListener('abort', alCortar);
+      bajada.esperando -= 1;
+      return true;
+    };
+    function alCortar(): void {
+      if (!salir()) return;
+      if (!bajada.fija && bajada.esperando === 0) {
+        if (rejillas.get(url) === bajada) rejillas.delete(url);
+        bajada.control.abort(senal.reason);
+      }
+      rechazar(senal.reason as Error);
+    }
+    senal.addEventListener('abort', alCortar, { once: true });
+    bajada.promesa.then(
+      (rejilla) => {
+        if (salir()) resolver(rejilla);
+      },
+      (error: unknown) => {
+        if (salir()) rechazar(error instanceof Error ? error : new Error(String(error)));
+      },
+    );
   });
-  rejillas.set(url, promesa);
-  for (const vieja of rejillas.keys()) {
-    if (rejillas.size <= REJILLAS_EN_CACHE) break;
-    rejillas.delete(vieja);
-  }
-  return promesa;
 }
 
 const colores = new Map<string, Uint32Array>();
