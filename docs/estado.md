@@ -2,6 +2,19 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 8: relevamiento de modelos con la medición corregida · 28/12/2026
+
+Estudio aparte, pedido por el usuario a partir del punto 4.1 de la revisión. No cambia el sitio, la compuerta semanal ni lo que se publica: eso lo decide el usuario con el informe.
+
+- **Informe:** `docs/relevamiento-modelos.md`. Código y CSV en `estudio/relevamiento/` y `resultados/relevamiento/` de tiempogl-trabajos, commits `26c280f` y `34fa8ae`. El ajuste de los lunes no usa ese código.
+- **Medición corregida:** el día publicado en sus dos bordes, cada estación sola y los modelos elegidos solo con el entrenamiento. Con los valores por defecto da lo mismo que la etapa A.
+- **Resultado:**
+  - El viento que se publica hoy en Rosario Aero no pasa la compuerta en ningún día con la medición corregida.
+  - En viento, los candidatos que corrigen el sesgo por hora del día pasan en Rosario Aero en los días 3 a 7.
+  - En temperatura, lluvia, ráfagas y tormentas no pasa ningún método.
+- **Open-Meteo:** 355 llamadas: 353 para el día 0 de Rosario Aero y 2 de prueba. Quedaron en el contador compartido.
+- **Pruebas:** 23 pruebas nuevas en tiempogl-trabajos, que pasan. En el sitio no cambió código: lint, 239 pruebas de Vitest y compilación pasan.
+
 ## Animación de las próximas 6 horas de pronóstico · 28/12/2026
 
 Cambio aparte: el «Paso 1» de «Cambio aparte: animación del pronóstico con datos por zona», en `PLAN.md`. En el mismo cambio se arreglaron los hallazgos 4.2 y 4.6 de `docs/revision-2026-12-28.md`, porque rompían la animación. Las decisiones del 24/12 no cambiaron.
