@@ -6,8 +6,8 @@
 // sitio, no un pronóstico de las fuentes.
 //
 // Solo van al mapa las 00, 06, 12 y 18 UTC de los días que pasan dos compuertas:
-// la de Rosario Aero, la misma del panel, y la de traslado, que prueba los pesos
-// de Rosario Aero en las otras 6 estaciones. Las demás horas quedan vacías, y
+// la del panel, medida con las 7 estaciones juntas, y la de traslado, que prueba
+// los pesos de Rosario Aero en las otras 6 estaciones. Las demás horas quedan vacías, y
 // `motivoSinMapa` dice por qué.
 //
 // Las carpetas siguen el orden de las del WRF, con la hora de publicación en
@@ -38,7 +38,7 @@ export interface DiaMapa {
   readonly metodo: string;
   /** Modelos de entrada de ese día, con el nombre de la API. */
   readonly modelos: readonly string[];
-  /** Pasa la compuerta de Rosario Aero: el panel lo muestra. */
+  /** Pasa la compuerta del panel, medida con las 7 estaciones juntas: el panel lo muestra. */
   readonly pasa: boolean;
   /** Pasa también la de traslado: el mapa lo muestra. */
   readonly enMapa: boolean;
@@ -234,7 +234,7 @@ export function motivoSinMapa(indice: IndicePropioMapa, horaValidez: Date): stri
   if (n > DIAS) return `El modelo propio llega hasta el día ${String(DIAS)} de anticipación.`;
   const dia = indice.dias.find((d) => d.dia === n);
   if (dia === undefined || !dia.pasa) {
-    return `Día ${String(n)} de anticipación: el modelo propio no le gana al mejor modelo solo en Rosario Aero en todos los meses. No se muestra.`;
+    return `Día ${String(n)} de anticipación: el modelo propio no le gana al mejor modelo solo en todos los meses, con las 7 estaciones juntas. No se muestra.`;
   }
   if (!dia.enMapa) {
     const t = dia.traslado;

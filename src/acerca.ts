@@ -148,9 +148,10 @@ raiz.replaceChildren(
       ' (ECMWF IFS 0,25° y 9 km, ECMWF AIFS, GFS, ICON, GEM, JMA GSM, ARPEGE y CMA GRAPES), cada uno en su última corrida y sin completar con corridas anteriores. ',
       'Si falta una entrada en una hora, esa hora queda sin valor.',
     ],
-    'Método: los días 1 a 3 de anticipación son una regresión con pesos no negativos, ajustada con los últimos 90 días de Rosario Aero. Los días 4 a 7 son el promedio simple de los modelos disponibles. «Día N» se cuenta desde la corrida más vieja de las entradas.',
+    'Método: los días 1 a 3 de anticipación son una regresión con pesos no negativos, ajustada con los últimos 90 días de Rosario Aero. Los días 4 a 7 son el promedio simple de los modelos disponibles. En lo que se muestra, «día N» se cuenta desde la corrida más vieja de las entradas: va de más de 24 × (N − 1) a 24 × N horas después de esa corrida.',
     'Datos de ajuste: el viento observado de cada hora en Rosario Aero, del dato horario del SMN, y lo que cada modelo daba 1 a 7 días antes, de los pronósticos pasados de Open-Meteo.',
-    'Compuerta: cada día de anticipación se muestra solo si, mes por mes desde junio de 2024, su error medio absoluto le ganó al del mejor modelo solo en todos los meses. Si un día deja de pasar, deja de mostrarse. El panel dice cuánto mejora y su peor mes.',
+    'Compuerta: cada día de anticipación se muestra solo si, mes por mes desde junio de 2024, su error medio absoluto le ganó al del mejor modelo solo en todos los meses. Se mide con las 7 estaciones de la región juntas (en la regresión, cada una con sus pesos) y con lo que cada modelo daba N × 24 h antes de cada hora. Si un día deja de pasar, deja de mostrarse. El panel dice cuánto mejora y su peor mes.',
+    'Lo que la compuerta no mide: Rosario Aero sola, donde se ajustan los pesos y se muestra el cálculo, ni la anticipación de lo que se muestra, que usa pronósticos hasta un día más nuevos que los medidos. Los de menos de 24 h, del día 1, no se midieron. En una revisión del 28/12/2026, con Rosario Aero sola el cálculo mejoró en promedio en los 7 días, pero no ganó todos los meses en ninguno.',
     [
       'Cuándo se calcula: el ',
       enlace('trabajo programado', ENLACES.codigoTrabajos),
@@ -173,7 +174,7 @@ raiz.replaceChildren(
       ' en Amazon S3, cada uno en su última corrida completa. Cada celda toma el valor de la celda más cercana de cada modelo, sin mezclar celdas vecinas. ',
       'Como en Rosario Aero, la velocidad de cada modelo sale de sus componentes u y v.',
     ],
-    'Método: el del panel para cada día de anticipación, con los pesos ajustados en Rosario Aero. «Día N» se cuenta desde la corrida más vieja de las entradas. En Rosario Aero, la celda da el mismo valor que la fórmula del panel con los valores de la API.',
+    'Método: el del panel para cada día de anticipación, con los pesos ajustados en Rosario Aero. Como en el panel, «día N» se cuenta desde la corrida más vieja de las entradas. En Rosario Aero, la celda da el mismo valor que la fórmula del panel con los valores de la API.',
     'Compuertas: un día se dibuja solo si pasa la del panel y, además, la de traslado: mes por mes desde junio de 2024, los pesos de Rosario Aero, aplicados en las otras 6 estaciones, le ganan al mejor modelo solo en esas estaciones en todos los meses. El encabezado dice el día de anticipación de cada hora y, en las horas sin valor, por qué.',
     'Horas: solo las 00, 06, 12 y 18 UTC (21, 3, 9 y 15 h de Argentina), las únicas que traen todos los modelos de entrada. No se completan las horas intermedias.',
     [
@@ -181,7 +182,7 @@ raiz.replaceChildren(
       enlace('trabajo programado', ENLACES.codigoTrabajos),
       ' lo publica cada 6 h, cuando cambia alguna corrida de entrada, y cada lunes con el ajuste nuevo.',
     ],
-    'Límites: los pesos se ajustan solo en Rosario Aero y se prueban en 7 estaciones. Entre estaciones, en la costa del río o lejos de ellas, nadie midió si el cálculo le gana a los modelos.',
+    'Límites: los pesos se ajustan solo en Rosario Aero y la compuerta de traslado los prueba en las otras 6 estaciones, juntas. Las dos compuertas miden con lo que cada modelo daba N × 24 h antes: el mapa usa pronósticos hasta un día más nuevos. Entre estaciones, en la costa del río o lejos de ellas, nadie midió si el cálculo le gana a los modelos.',
   ),
 
   el('h2', { texto: 'Licencias y atribución' }),

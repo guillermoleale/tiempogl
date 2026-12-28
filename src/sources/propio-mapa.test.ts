@@ -153,9 +153,9 @@ describe('por qué una hora no tiene valor', () => {
     expect(motivo('2026-12-28T13:00Z')).toMatch(/^Día 2 .*otras 6 estaciones/);
   });
 
-  it('un día que no pasa la compuerta de Rosario Aero', () => {
+  it('un día que no pasa la compuerta del panel', () => {
     const otro = leerIndicePropioMapa(indice({ dias: [dia(5, false, true)], horas: [] }));
-    expect(motivoSinMapa(otro, new Date('2027-01-01T06:00Z'))).toMatch(/^Día 5 .*Rosario Aero/);
+    expect(motivoSinMapa(otro, new Date('2027-01-01T06:00Z'))).toMatch(/^Día 5 .*7 estaciones juntas\. No se muestra\.$/);
   });
 
   it('más allá del día 7, sin corrida que llegue o con el ajuste vencido', () => {

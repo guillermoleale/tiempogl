@@ -813,6 +813,7 @@ export class PanelPunto {
 
   /** Método y resultado de la compuerta de cada día de anticipación. */
   private tablaDiasPropio(m: ModeloPropio): HTMLElement {
+    const juntas = `las ${String(m.ajuste.entrenamiento.estaciones)} estaciones juntas`;
     const filas = m.ajuste.dias.map((d) => {
       const c = d.compuerta;
       const resultado =
@@ -820,7 +821,7 @@ export class PanelPunto {
           ? [
               el('td', {
                 texto: formatearMejora(c.mejoraMedia),
-                atributos: { title: `Le ganó en ${String(c.ganados)} de ${String(c.meses)} meses` },
+                atributos: { title: `Con ${juntas}, le ganó en ${String(c.ganados)} de ${String(c.meses)} meses` },
               }),
               el('td', { texto: formatearMejora(c.mejoraMinima) }),
             ]
@@ -838,7 +839,9 @@ export class PanelPunto {
       ]);
     });
     return el('table', {}, [
-      el('caption', { texto: 'Cuánto menos erra que el mejor modelo solo (error medio absoluto), en promedio y en el peor mes' }),
+      el('caption', {
+        texto: `Cuánto menos erra que el mejor modelo solo (error medio absoluto) con ${juntas}, en promedio y en el peor mes`,
+      }),
       el('thead', {}, [
         el('tr', {}, [
           el('th', { texto: 'Anticipación', atributos: { scope: 'col' } }),
@@ -853,10 +856,14 @@ export class PanelPunto {
 
   /** Modelos de entrada y pesos de cada día, plegados. */
   private pesosPropio(m: ModeloPropio): HTMLElement {
+    const estaciones = String(m.ajuste.entrenamiento.estaciones);
     const lineas = m.ajuste.dias.map((d) => {
       const nombre = textoDias(d.dia);
       if (!d.pasa) return el('p', { texto: `${nombre}: no se muestra.` });
-      const contra = d.mejorModelo === null ? '' : ` Se compara con ${nombreEntrada(d.mejorModelo)}, el mejor modelo solo de ese día.`;
+      const contra =
+        d.mejorModelo === null
+          ? ''
+          : ` Mejor modelo solo de ese día en el entrenamiento, con las ${estaciones} estaciones juntas: ${nombreEntrada(d.mejorModelo)}.`;
       if (d.metodo === 'promedio') {
         return el('p', {
           texto: `${nombre} · promedio de ${String(d.modelos.length)} modelos, con el mismo peso: ${d.modelos.map(nombreEntrada).join(', ')}.${contra}`,
@@ -886,14 +893,18 @@ export class PanelPunto {
       notas.push(
         el('p', {
           clase: 'nota',
-          texto: `Compuerta: de ${formatearMes(desde)} a ${formatearMes(hasta)}, el método de cada día tiene que errar menos que el mejor modelo solo en todos los meses. Si un día deja de pasar, no se muestra. Se rehace cada semana; último ajuste: ${formatearDiaHora(m.ajuste.calculado)}.`,
+          texto: `Compuerta: de ${formatearMes(desde)} a ${formatearMes(hasta)}, el método de cada día tiene que errar menos que el mejor modelo solo en todos los meses. Se mide con las ${String(entrenamiento.estaciones)} estaciones juntas y con los pronósticos emitidos N × 24 h antes de cada hora. Si un día deja de pasar, no se muestra. Se rehace cada semana; último ajuste: ${formatearDiaHora(m.ajuste.calculado)}.`,
+        }),
+        el('p', {
+          clase: 'nota limites-compuerta',
+          texto: `Lo que la compuerta no mide: ${m.estacion.nombre} sola, donde se ajustan los pesos, ni la anticipación de esta columna. Acá el día N se cuenta desde la corrida más vieja de las entradas, ⌈(hora − corrida) / 24 h⌉: usa pronósticos hasta un día más nuevos que los medidos. Los de menos de 24 h, del día 1, no se midieron.`,
         }),
       );
     }
     notas.push(
       el('p', {
         clase: 'nota',
-        texto: `Cada modelo entra solo con su última corrida, hasta donde llega; si falta uno, esa hora queda sin valor. Día N: ⌈(hora − corrida más vieja de las entradas) / 24 h⌉. Publicado: ${formatearDiaHora(m.publicado)}, hora de Argentina.`,
+        texto: `Cada modelo entra solo con su última corrida, hasta donde llega; si falta uno, esa hora queda sin valor. Publicado: ${formatearDiaHora(m.publicado)}, hora de Argentina.`,
       }),
       el('p', { clase: 'nota corridas-propio', texto: textoCorridasDeEntrada(m) }),
     );

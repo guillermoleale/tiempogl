@@ -2,6 +2,23 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Revisión del código y textos del modelo propio · 28/12/2026
+
+No es una fase de `PLAN.md`: es una revisión pedida por el usuario y la corrección de textos que salió de ella.
+
+- **Revisión:** todo el código de los dos repositorios. El resultado completo está en `docs/revision-2026-12-28.md`.
+- **Hallazgo principal (4.1 de la revisión):** la compuerta del modelo propio no mide lo que se publica.
+  - Mide las 7 estaciones juntas, con pronósticos emitidos N × 24 h antes.
+  - Se publica con los pesos de Rosario Aero, y el «día N» publicado se cuenta desde la corrida más vieja de las entradas.
+- **Decisión del usuario:** el modelo propio sigue a la vista y los textos dicen lo que se midió. No cambia el cálculo, la compuerta ni lo que se muestra.
+- **Textos corregidos:**
+  - Panel: el título de cada celda, la leyenda de la tabla, la nota de la compuerta y una nota nueva, «Lo que la compuerta no mide».
+  - «Acerca de los datos»: la compuerta, lo que no mide, el «día N» de lo que se muestra y los límites del mapa.
+  - Mapa: el detalle plegado del encabezado y el motivo de un día que no pasa la compuerta del panel. Los dos decían «en Rosario Aero», que no es lo que se midió.
+- **Pruebas:** lint, 209 pruebas de Vitest y compilación pasan. Las pruebas e2e de «Acerca», del modelo propio y del modelo propio en el mapa pasan 14 de 14, en escritorio y celular. La suite e2e completa no se corrió de nuevo.
+- **Revisado en Chrome** contra el servidor local, con los datos publicados, en escritorio y celular: el panel, «Acerca» y el encabezado del mapa en una hora del día 4.
+- **Para después, en sesiones aparte:** la animación de las próximas 6 h (`PLAN.md`, «Paso 1»), el relevamiento de modelos con la medición corregida (en tiempogl-trabajos) y la Fase 9.
+
 ## Fase 8, etapa D: capa propia en el mapa · cerrada el 28/12/2026
 
 **Criterio de aceptación cumplido:** en tiempogl-trabajos, `tests/test_propio_mapa_publicado.py` (con red) comprueba que, en Rosario Aero, el valor de cada uno de los 9 modelos leído de los archivos de grilla de S3 es igual al de la API de corridas sueltas, y que la celda publicada de Rosario Aero da lo mismo que la fórmula del panel con los valores de la API (diferencias de 0,003 a 0,012 km/h). `tests/test_propio_mapa.py::test_un_dia_que_no_pasa_la_compuerta_de_traslado_no_se_publica` (sin red) comprueba que un día que no pasa la compuerta de traslado no trae archivos. En el sitio, `e2e/propio-mapa.spec.ts` comprueba que la capa propia no es la de entrada, que no dibuja nada en los días que no pasan, a otras horas ni fuera de la zona, y que las capas de viento de ECMWF IFS y GFS andan.

@@ -115,7 +115,7 @@ function filasPropio(v: VistaEncabezado, archivo: ArchivoCorrida, datos: DOMStri
     // El detalle va plegado: en el celular, el encabezado tapa menos mapa.
     el('details', { clase: 'nota detalle-propio' }, [
       el('summary', { texto: 'Modelos y compuertas' }),
-      `Modelos de entrada: ${dia.modelos.map(nombreEntrada).join(', ')}. Ajuste del ${formatearDiaHora(ajuste.calculado)}. El mapa muestra solo los días que le ganan al mejor modelo solo en Rosario Aero y en las otras 6 estaciones en los ${String(dia.compuerta.meses)} meses probados, y solo a las 00, 06, 12 y 18 UTC.`,
+      `Modelos de entrada: ${dia.modelos.map(nombreEntrada).join(', ')}. Ajuste del ${formatearDiaHora(ajuste.calculado)}. El mapa muestra solo los días que le ganan al mejor modelo solo en los ${String(dia.compuerta.meses)} meses probados, de dos maneras: con las 7 estaciones juntas, y con los pesos de Rosario Aero en las otras 6 estaciones. Las dos pruebas usan pronósticos hasta un día más viejos que los del mapa. Solo a las 00, 06, 12 y 18 UTC.`,
     ]),
   ];
 }

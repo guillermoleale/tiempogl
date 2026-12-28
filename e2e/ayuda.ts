@@ -463,7 +463,7 @@ export interface PropioMapaDePrueba {
 
 /**
  * Sirve el modelo propio del mapa en lugar del bucket de datos, con el formato
- * que publica el trabajo: los días 1 a 3 pasan la compuerta de Rosario Aero pero
+ * que publica el trabajo: los días 1 a 3 pasan la compuerta del panel pero
  * no la de traslado; los días 4 a 7 pasan las dos. Hay archivo a las 00, 06, 12 y
  * 18 UTC de los días 4 a 6. La base de los días es la corrida de prueba del WRF.
  * «Al día»: publicado hace 1 h. «Caída»: responde 500. Va después de `servirRayos`.
