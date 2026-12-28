@@ -2,7 +2,7 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
-## Fase 8, etapa D: capa propia en el mapa · cerrada el 27/12/2026, salvo la regla de borrado en R2
+## Fase 8, etapa D: capa propia en el mapa · cerrada el 28/12/2026
 
 **Criterio de aceptación cumplido:** en tiempogl-trabajos, `tests/test_propio_mapa_publicado.py` (con red) comprueba que, en Rosario Aero, el valor de cada uno de los 9 modelos leído de los archivos de grilla de S3 es igual al de la API de corridas sueltas, y que la celda publicada de Rosario Aero da lo mismo que la fórmula del panel con los valores de la API (diferencias de 0,003 a 0,012 km/h). `tests/test_propio_mapa.py::test_un_dia_que_no_pasa_la_compuerta_de_traslado_no_se_publica` (sin red) comprueba que un día que no pasa la compuerta de traslado no trae archivos. En el sitio, `e2e/propio-mapa.spec.ts` comprueba que la capa propia no es la de entrada, que no dibuja nada en los días que no pasan, a otras horas ni fuera de la zona, y que las capas de viento de ECMWF IFS y GFS andan.
 
@@ -17,7 +17,7 @@ Plan aprobado el 24/12. El 27/12, el tramo 1 frenó por su regla: los días 1 a 
   - `trabajos/propio_mapa.py`, en los mismos flujos que `propio.py` (cada 6 h y después del ajuste del lunes). Lee de `openmeteo.s3.amazonaws.com` la última corrida completa de cada modelo, solo el rectángulo de la zona, con un lector propio de rangos HTTP para `omfiles` 1.2.0 (GPL-2.0). Publica en el bucket `tiempogl` un archivo por hora en `propio/mapa/AAAA/MM/DD/HHMMZ/` con el formato del WRF en grados, y el índice `propio/mapa/ultimo.json` al final. Si no cambió ninguna corrida de entrada ni el ajuste, no publica.
   - La compuerta de traslado entra en cada día del ajuste semanal (`traslado`, `enMapa`). Un día con `enMapa: false` no trae archivos.
   - Primera publicación, el 27/12 a las 21:14 UTC, con el ajuste nuevo (entrenamiento del 28/09 al 26/12): 10 horas, de los días 4 a 6. El día 7 no tiene horas: alguna entrada no llega.
-  - Falta la regla de R2 que borra `propio/mapa/` a los 3 días, como las de `rayos/` y `wrf/`: ni la clave del trabajo ni el token de Cloudflare pueden cambiar las reglas del bucket. Cada publicación ocupa unos 20 KB.
+  - La regla de R2 `propio-mapa-3-dias` borra `propio/mapa/` a los 3 días, como las de `rayos/` y `wrf/`. Se agregó el 28/12 desde el panel de Cloudflare: ni la clave del trabajo ni el token de Cloudflare pueden cambiar las reglas del bucket. Cada publicación ocupa unos 20 KB.
 - **3. Sitio:**
   - Capa «Viento» en el mapa, la última del selector. ECMWF IFS y GFS 0,13° la dibujan con la librería, que calcula la velocidad desde u y v: sus `latest.json` no listan `wind_speed_10m`. El WRF dice que no la trae.
   - «Modelo propio (experimental)», cuarta opción del selector de modelos. Con otra capa, dice que solo calcula el viento. Con el viento, dibuja la grilla con el protocolo `propio://`, con el mismo código que el WRF (`src/layers/rejillas.ts`, que reemplaza a `wrf.ts`), y la escala de Open-Meteo.
