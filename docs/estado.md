@@ -2,11 +2,52 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Fase 8: compuerta del modelo propio medida como se publica · 28/12/2026
+
+El usuario lo decidió con el relevamiento de la entrada de abajo: es la opción 3, la compuerta corregida con los métodos por hora.
+
+- **Compuerta semanal del viento:**
+  - Se mide en Rosario Aero sola, al comienzo y al final de cada día publicado: con los pronósticos del día N − 1 y con los del día N.
+  - Los modelos se eligen con el 90 % de cobertura en las filas de entrenamiento de Rosario Aero. La publicación usa la misma regla.
+  - En cada día se prueban cuatro métodos: el de la etapa A (regresión en los días 1 a 3, promedio en los días 4 a 7), `sesgo_hora`, `ocf` y `regresion_hora`. Queda el más simple que pasa. Si ninguno pasa, el día no se publica.
+  - Para pasar, los dos bordes tienen que tener los mismos meses, y el método le tiene que ganar al mejor modelo solo en todos los meses de los dos bordes.
+- **Día 0:** `trabajos.propio bajar` suma un pedido por semana con el día 0 de Rosario Aero y los 9 modelos juntos. La primera corrida bajó del 23/12 al 27/12.
+- **Publicación:**
+  - El ajuste pasa a la versión 2. Cada día trae 24 constantes y 24 juegos de pesos, uno por hora UTC.
+  - `propio publicar` y `propio_mapa` aplican los coeficientes de la hora de validez y siguen leyendo la versión 1.
+  - La compuerta del traslado se mide como antes, con el método elegido.
+- **Sitio:**
+  - El panel, el mapa, el encabezado y «Acerca de» leen las versiones 1 y 2 y explican la compuerta nueva.
+  - Hay tres nombres de método nuevos: «Promedio con sesgo por hora», «Promedio con sesgo y pesos por hora» y «Regresión con constante por hora».
+  - Lo que cambia con la hora se muestra como rango.
+- **Control:** la compuerta nueva se corrió con los meses cerrados hasta 2026-11. Dio lo mismo que las filas de viento de Rosario Aero en los CSV del estudio: 56 filas (una por día, método y borde). En la mejora media, la diferencia más grande fue de 5e-05, por redondeo.
+- **Corrida a mano del 28/12, a las 21:35 UTC:** dio lo mismo que el control.
+  - Pasan 5 días: el 3 con `regresion_hora`, el 4 y el 5 con `ocf`, el 6 con `regresion_hora` y el 7 con `sesgo_hora`. Los días 1 y 2 no pasan.
+  - El traslado pasa en los días 4, 5 y 7. En el día 6 gana 29 de 30 meses.
+  - En el panel pasan los días 3 a 7; antes pasaban los 7. En el mapa pasan los días 4, 5 y 7; antes, los días 4 a 7.
+  - Hay 25 336 filas del día 0, 120 nuevas.
+- **Publicación del 28/12:**
+  - En la corrida a mano, el paso `propio publicar` falló: Open-Meteo respondió 429 al pedido del pronóstico, desde la máquina de GitHub. El ajuste ya estaba guardado. A las 22:18 UTC lo publicó la corrida programada de «Modelo propio», en `propio/rosario.json` y `propio/mapa/ultimo.json`.
+  - Con las corridas de las 12 UTC, el panel tiene horas en los días 3 a 6; el día 7 pasa, pero la corrida más vieja no llega. El mapa tiene archivos en los días 4 y 5.
+  - En el sitio publicado, con el Chromium de Playwright, el panel muestra los días 3 a 7 con los métodos nuevos y el mapa muestra el día 4 con la compuerta nueva, sin errores en la página.
+  - La prueba de red `test_la_celda_de_rosario_publicada_es_la_cuenta_del_panel` pasa: en la primera y la última hora del mapa, la celda de Rosario es la cuenta del panel.
+- **Open-Meteo:**
+  - Desde GitHub: 1 llamada para el día 0 en la corrida a mano, y el pedido que volvió con 429.
+  - Desde el VPS: 15 llamadas de la prueba de red y las de una carga del sitio publicado. Quedaron en el contador compartido.
+- **Pruebas:**
+  - tiempogl-trabajos: 194 pruebas pasan.
+  - Sitio: pasan el lint, 242 pruebas de Vitest, la compilación y 14 pruebas de Playwright (`propio`, `propio-mapa` y `acerca`, en escritorio y celular).
+  - En el VPS no hay Chrome, así que Playwright corrió con su propio Chromium.
+- **Commits:** sitio `0936059`; tiempogl-trabajos `8eb4b74`.
+- **Para después:**
+  - La compuerta del traslado elige los modelos con las 7 estaciones y con la cobertura de entrenamiento y prueba. Los coeficientes publicados usan los modelos elegidos en Rosario Aero sola. El código está en `estudio/ajuste.py`, `traslado`.
+  - `red.pedir` no reintenta un 429 de Open-Meteo. El código está en `trabajos/red.py`.
+
 ## Fase 8: relevamiento de modelos con la medición corregida · 28/12/2026
 
 Estudio aparte, pedido por el usuario a partir del punto 4.1 de la revisión. No cambia el sitio, la compuerta semanal ni lo que se publica: eso lo decide el usuario con el informe.
 
-- **Informe:** `docs/relevamiento-modelos.md`. Código y CSV en `estudio/relevamiento/` y `resultados/relevamiento/` de tiempogl-trabajos, commits `26c280f` y `34fa8ae`. El ajuste de los lunes no usa ese código.
+- **Informe:** `docs/relevamiento-modelos.md`. Código y CSV en `estudio/relevamiento/` y `resultados/relevamiento/` de tiempogl-trabajos, commits `26c280f` y `34fa8ae`. El ajuste de los lunes no usaba ese código; desde la entrada de arriba, lo usa.
 - **Medición corregida:** el día publicado en sus dos bordes, cada estación sola y los modelos elegidos solo con el entrenamiento. Con los valores por defecto da lo mismo que la etapa A.
 - **Resultado:**
   - El viento que se publica hoy en Rosario Aero no pasa la compuerta en ningún día con la medición corregida.

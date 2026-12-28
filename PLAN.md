@@ -379,6 +379,7 @@ Empieza con la versión 1 publicada (Fase 6). No depende de la Fase 7. Antes no 
 - Rótulo «Modelo propio (experimental)», con modelos de entrada y pesos, período de entrenamiento, fecha del último ajuste y resultado contra el mejor modelo.
 - El trabajo programado publica la serie ya calculada, no solo los pesos. Cada fila lleva el horizonte y la corrida de cada modelo de entrada. Si el navegador aplicara los pesos a la API por punto común, mezclaría corridas sin saberlo.
 - Reajuste semanal. Si en una variable deja de pasar la compuerta, deja de mostrarse en esa variable.
+- Desde el 28/12/2026, con el relevamiento (`docs/relevamiento-modelos.md`), la compuerta del viento se mide como se publica: en Rosario Aero sola, al comienzo y al final de cada día (pronósticos del día N − 1 y del día N), con los modelos elegidos solo con el entrenamiento. En cada día se prueban el método de la etapa A y tres que corrigen el sesgo por hora UTC (`sesgo_hora`, `ocf` y `regresion_hora`); queda el más simple que pasa.
 
 **Criterio de aceptación:** una prueba comprueba que el modelo propio no aparece donde no pasó la compuerta.
 

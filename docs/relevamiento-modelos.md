@@ -266,4 +266,4 @@ python -m estudio.relevamiento sensibilidad  # eventos con el mejor modelo solo 
   - `*-modelos.csv`: los modelos y el mejor modelo solo de cada mes;
   - `*-compuerta.csv`: la compuerta por borde;
   - `*-dia-publicado.csv`: la compuerta de los dos bordes juntos.
-- Nada de `estudio/relevamiento/` lo usa el ajuste de cada lunes.
+- Desde el 28/12/2026, el ajuste de cada lunes (`estudio/ajuste.py`) usa la medición corregida, el día 0 y los tres métodos por hora de este estudio (ver `docs/estado.md`). Las corridas de este informe no cambian.
