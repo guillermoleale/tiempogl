@@ -100,12 +100,16 @@ function filasPropio(v: VistaEncabezado, archivo: ArchivoCorrida, datos: DOMStri
   const metodo =
     dia.metodo === 'promedio'
       ? `promedio de ${String(dia.modelos.length)} modelos`
-      : `${nombreMetodo(dia.metodo).toLowerCase()} con ${String(dia.modelos.length)} modelos`;
+      : `${nombreMetodo(dia.metodo).toLowerCase()}, ${String(dia.modelos.length)} modelos`;
   const corridas = textoCorridas(
     indice.corridas.filter((c) => dia.modelos.includes(c.modelo)).map((c) => ({ modelo: c.modelo, corrida: c.inicio })),
   );
   const { ajuste } = indice;
   const periodo = `ajustado con el viento observado del ${fechaCorta(ajuste.desde)} al ${fechaCorta(ajuste.hasta)}`;
+  const compuertas =
+    ajuste.version === 2
+      ? `de dos maneras: en Rosario Aero, al comienzo y al final de cada día, y con los pesos de Rosario Aero en las otras 6 estaciones. La segunda usa pronósticos hasta un día más viejos que los del mapa.`
+      : `de dos maneras: con las 7 estaciones juntas, y con los pesos de Rosario Aero en las otras 6 estaciones. Las dos pruebas usan pronósticos hasta un día más viejos que los del mapa.`;
   return [
     el('div', {
       clase: 'fuente',
@@ -115,7 +119,7 @@ function filasPropio(v: VistaEncabezado, archivo: ArchivoCorrida, datos: DOMStri
     // El detalle va plegado: en el celular, el encabezado tapa menos mapa.
     el('details', { clase: 'nota detalle-propio' }, [
       el('summary', { texto: 'Modelos y compuertas' }),
-      `Modelos de entrada: ${dia.modelos.map(nombreEntrada).join(', ')}. Ajuste del ${formatearDiaHora(ajuste.calculado)}. El mapa muestra solo los días que le ganan al mejor modelo solo en los ${String(dia.compuerta.meses)} meses probados, de dos maneras: con las 7 estaciones juntas, y con los pesos de Rosario Aero en las otras 6 estaciones. Las dos pruebas usan pronósticos hasta un día más viejos que los del mapa. Solo a las 00, 06, 12 y 18 UTC.`,
+      `Modelos de entrada: ${dia.modelos.map(nombreEntrada).join(', ')}. Ajuste del ${formatearDiaHora(ajuste.calculado)}. El mapa muestra solo los días que le ganan al mejor modelo solo en los ${String(dia.compuerta.meses)} meses probados, ${compuertas} Solo a las 00, 06, 12 y 18 UTC.`,
     ]),
   ];
 }

@@ -42,8 +42,9 @@ test.describe('modelo propio en Rosario Aero', () => {
     await expect(bloque).toContainText('Modelo propio (experimental) · cálculo de este sitio');
     await expect(bloque).toContainText('No es un pronóstico de las fuentes');
     // La compuerta dice qué mide y qué no.
-    await expect(bloque.locator('table caption')).toContainText('con las 7 estaciones juntas');
-    await expect(bloque.locator('.limites-compuerta')).toContainText('Lo que la compuerta no mide: Rosario Aero sola');
+    await expect(bloque.locator('table caption')).toContainText('en Rosario Aero');
+    await expect(bloque.locator('table caption')).toContainText('al comienzo y al final de cada día');
+    await expect(bloque.locator('.limites-compuerta')).toContainText('Lo que la compuerta no mide: el medio de cada día');
     // Las corridas de entrada están a la vista, no solo al pasar el mouse.
     await expect(bloque.locator('.corridas-propio')).toHaveText(/^Corridas de entrada: todas del \d\d\/\d\d \d\d UTC\.$/);
     for (const dia of [1, 2, 3]) await expect(bloque.locator(`tr[data-dia="${String(dia)}"]`)).toHaveAttribute('data-pasa', 'si');

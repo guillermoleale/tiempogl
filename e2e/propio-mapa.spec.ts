@@ -135,7 +135,9 @@ test.describe('modelo propio en el mapa', () => {
     await detalle.locator('summary').click();
     await expect(detalle).toHaveAttribute('open', '');
     await expect(detalle).toContainText('Modelos de entrada: ECMWF IFS 0,25°');
-    await expect(detalle).toContainText('con las 7 estaciones juntas, y con los pesos de Rosario Aero en las otras 6 estaciones');
+    await expect(detalle).toContainText(
+      'en Rosario Aero, al comienzo y al final de cada día, y con los pesos de Rosario Aero en las otras 6 estaciones',
+    );
     await detalle.evaluate((nodo) => {
       (nodo as HTMLElement).dataset['marca'] = 'anterior';
     });

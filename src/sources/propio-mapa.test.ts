@@ -75,7 +75,9 @@ describe('índice del modelo propio en el mapa', () => {
     ]);
     expect(i.dias.map((d) => d.enMapa)).toEqual([false, false, false, true, true, true, true]);
     expect(i.dias[0]?.traslado).toEqual({ pasa: false, meses: 30, ganados: 23, mejoraMedia: 0.02 });
+    // Un índice sin la versión del ajuste es de la versión 1.
     expect(i.ajuste).toEqual({
+      version: 1,
       calculado: new Date('2026-12-27T21:12:47Z'),
       vigente: true,
       desde: '2026-09-28',
@@ -155,7 +157,16 @@ describe('por qué una hora no tiene valor', () => {
 
   it('un día que no pasa la compuerta del panel', () => {
     const otro = leerIndicePropioMapa(indice({ dias: [dia(5, false, true)], horas: [] }));
+    expect(otro.ajuste.version).toBe(1);
     expect(motivoSinMapa(otro, new Date('2027-01-01T06:00Z'))).toMatch(/^Día 5 .*7 estaciones juntas\. No se muestra\.$/);
+    // Desde el ajuste de la versión 2, la compuerta del panel se mide en Rosario Aero.
+    const ajuste = { ...(indice()['ajuste'] as Record<string, unknown>), version: 2 };
+    const v2 = leerIndicePropioMapa(indice({ ajuste, dias: [dia(5, false, true)], horas: [] }));
+    expect(v2.ajuste.version).toBe(2);
+    expect(motivoSinMapa(v2, new Date('2027-01-01T06:00Z'))).toMatch(
+      /^Día 5 .*en Rosario Aero, al comienzo y al final del día\. No se muestra\.$/,
+    );
+    expect(() => leerIndicePropioMapa(indice({ ajuste: { ...ajuste, version: 3 } }))).toThrow('versión');
   });
 
   it('más allá del día 7, sin corrida que llegue o con el ajuste vencido', () => {

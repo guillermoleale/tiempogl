@@ -6,14 +6,16 @@
 // sitio, no un pronóstico de las fuentes.
 //
 // Solo van al mapa las 00, 06, 12 y 18 UTC de los días que pasan dos compuertas:
-// la del panel, medida con las 7 estaciones juntas, y la de traslado, que prueba
-// los pesos de Rosario Aero en las otras 6 estaciones. Las demás horas quedan vacías, y
-// `motivoSinMapa` dice por qué.
+// la del panel y la de traslado, que prueba los pesos de Rosario Aero en las otras
+// 6 estaciones. La del panel se mide en Rosario Aero, al comienzo y al final de cada
+// día, desde el ajuste de la versión 2; en la versión 1, con las 7 estaciones juntas.
+// Las demás horas quedan vacías, y `motivoSinMapa` dice por qué.
 //
 // Las carpetas siguen el orden de las del WRF, con la hora de publicación en
 // lugar de la corrida: `propio/mapa/AAAA/MM/DD/HHMMZ/AAAA-MM-DDTHHMM/{variable}.gz`.
 
 import type { MetadatosCorrida } from './openmeteo';
+import { versionAjuste } from './propio';
 import { pedirJson } from './red';
 import { HOST_DATOS, hora, lista, numero, numeroONulo, objeto, texto } from './trabajos';
 
@@ -34,11 +36,11 @@ export interface CompuertaMapa {
 
 export interface DiaMapa {
   readonly dia: number;
-  /** «regresion» o «promedio». */
+  /** «promedio», «regresion», «sesgo_hora», «ocf» o «regresion_hora». */
   readonly metodo: string;
   /** Modelos de entrada de ese día, con el nombre de la API. */
   readonly modelos: readonly string[];
-  /** Pasa la compuerta del panel, medida con las 7 estaciones juntas: el panel lo muestra. */
+  /** Pasa la compuerta del panel: el panel lo muestra. */
   readonly pasa: boolean;
   /** Pasa también la de traslado: el mapa lo muestra. */
   readonly enMapa: boolean;
@@ -54,6 +56,8 @@ export interface IndicePropioMapa {
   /** Hora que nombra la carpeta: la de publicación, sin los segundos. Hace de hora de corrida en las URLs. */
   readonly horaCarpeta: Date;
   readonly ajuste: {
+    /** 1: compuerta del panel con las 7 estaciones juntas; 2: en Rosario Aero, en los dos extremos del día. */
+    readonly version: 1 | 2;
     readonly calculado: Date;
     readonly vigente: boolean;
     readonly desde: string;
@@ -135,6 +139,7 @@ export function leerIndicePropioMapa(datos: unknown): IndicePropioMapa {
     carpeta: `${HOST_DATOS}/${carpeta}`,
     horaCarpeta: new Date(Date.UTC(ca, cm - 1, cd, ch, cmin)),
     ajuste: {
+      version: versionAjuste(a['version']),
       calculado: hora(a['calculado'], 'calculado'),
       vigente: booleano(a['vigente'], 'vigente'),
       desde: texto(e['desde'], 'entrenamiento.desde'),
@@ -234,7 +239,9 @@ export function motivoSinMapa(indice: IndicePropioMapa, horaValidez: Date): stri
   if (n > DIAS) return `El modelo propio llega hasta el día ${String(DIAS)} de anticipación.`;
   const dia = indice.dias.find((d) => d.dia === n);
   if (dia === undefined || !dia.pasa) {
-    return `Día ${String(n)} de anticipación: el modelo propio no le gana al mejor modelo solo en todos los meses, con las 7 estaciones juntas. No se muestra.`;
+    const donde =
+      indice.ajuste.version === 2 ? 'en Rosario Aero, al comienzo y al final del día' : 'con las 7 estaciones juntas';
+    return `Día ${String(n)} de anticipación: el modelo propio no le gana al mejor modelo solo en todos los meses, ${donde}. No se muestra.`;
   }
   if (!dia.enMapa) {
     const t = dia.traslado;

@@ -64,6 +64,9 @@ describe('textos', () => {
     expect(formatearMes('2024-06')).toBe('junio de 2024');
     expect(nombreMetodo('regresion')).toBe('Regresión');
     expect(nombreMetodo('promedio')).toBe('Promedio');
+    expect(nombreMetodo('sesgo_hora')).toBe('Promedio con sesgo por hora');
+    expect(nombreMetodo('ocf')).toBe('Promedio con sesgo y pesos por hora');
+    expect(nombreMetodo('regresion_hora')).toBe('Regresión con constante por hora');
   });
 
   it('los pesos van de mayor a menor, con la constante al final', () => {
@@ -71,6 +74,24 @@ describe('textos', () => {
     const texto = uno === undefined ? '' : textoPesos(uno);
     expect(texto.startsWith('ICON 0,39 · GFS 0,19')).toBe(true);
     expect(texto.endsWith('constante -0,9 km/h')).toBe(true);
+  });
+
+  it('lo que cambia con la hora va como rango', () => {
+    const v2 = leerModeloPropio(
+      JSON.parse(readFileSync(new URL('../sources/propio.ejemplo-v2.json', import.meta.url), 'utf-8')) as Record<string, unknown>,
+    );
+    const dia = (n: number): string => {
+      const d = v2.ajuste.dias.find((x) => x.dia === n);
+      return d === undefined ? '' : textoPesos(d);
+    };
+    // `ocf` (día 4): pesos y constante por hora.
+    expect(dia(4)).toMatch(/^\S.* \d,\d\d a \d,\d\d · /);
+    expect(dia(4)).toMatch(/ · constante de -\d,\d a \+\d,\d km\/h según la hora$/);
+    // `regresion_hora` (día 3): pesos fijos y constante por hora.
+    expect(dia(3)).not.toMatch(/\d,\d\d a \d,\d\d/);
+    expect(dia(3)).toMatch(/constante de .* según la hora$/);
+    // `sesgo_hora` (día 7): el mismo peso para todos.
+    expect(dia(7)).toMatch(/^(\S+( \S+)* 0,17 · ){5}\S+( \S+)* 0,17 · constante de/);
   });
 
   it('las corridas de una hora nombran la distinta y dejan «el resto»', () => {

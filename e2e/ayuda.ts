@@ -362,10 +362,12 @@ export async function servirPropio(
   host: string,
   modo: 'al dia' | 'vieja' | 'caida' = 'al dia',
 ): Promise<HoraPropiaDePrueba[]> {
-  const archivo = new URL('../src/sources/propio.ejemplo.json', import.meta.url);
+  const archivo = new URL('../src/sources/propio.ejemplo-v2.json', import.meta.url);
   const ejemplo = JSON.parse(readFileSync(archivo, 'utf-8')) as Record<string, unknown>;
   const ajuste = ejemplo['ajuste'] as { dias: Record<string, unknown>[] } & Record<string, unknown>;
   const ahora = Date.now();
+  // Los días 1 a 3 pasan, con el ajuste del día 3 del ejemplo (regresión con constante por hora).
+  const tres = ajuste.dias.find((d) => Number(d['dia']) === 3) ?? {};
   const dias = ajuste.dias.map((d) =>
     Number(d['dia']) >= 4
       ? {
@@ -373,10 +375,10 @@ export async function servirPropio(
           pasa: false,
           pesos: null,
           constante: null,
-          motivo: 'no le gana al mejor modelo solo en todos los meses',
+          motivo: 'ningún método le gana al mejor modelo solo en todos los meses, al comienzo y al final del día',
           compuerta: { ...(d['compuerta'] as Record<string, unknown>), pasa: false },
         }
-      : d,
+      : { ...tres, dia: d['dia'] },
   );
   const corrida = corridaWrfDePrueba(ahora).getTime();
   const fin = corrida + 7 * 24 * HORA_MS;
@@ -489,8 +491,8 @@ export async function servirPropioMapa(
     dia,
     metodo: 'promedio',
     modelos: MODELOS_PROPIO,
-    constante: 0,
-    pesos: Object.fromEntries(MODELOS_PROPIO.map((m) => [m, 1 / MODELOS_PROPIO.length])),
+    constante: new Array<number>(24).fill(0),
+    pesos: Object.fromEntries(MODELOS_PROPIO.map((m) => [m, new Array<number>(24).fill(1 / MODELOS_PROPIO.length)])),
     mejorModelo: 'ecmwf_aifs025_single',
     pasa: true,
     motivo: null,
@@ -517,9 +519,10 @@ export async function servirPropioMapa(
     variable: 'wind_speed_10m',
     unidad: 'm/s',
     ajuste: {
+      version: 2,
       calculado: isoSinMilisegundos(ahora - 2 * 24 * HORA_MS),
       estacion: 'SAAR',
-      entrenamiento: { desde: '2026-09-28', hasta: '2026-12-26', dias: 90, estaciones: 7, cobertura: 0.9 },
+      entrenamiento: { desde: '2026-09-28', hasta: '2026-12-26', dias: 90, estaciones: 1, cobertura: 0.9 },
       vigente: true,
     },
     dias,

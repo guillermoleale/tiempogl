@@ -88,19 +88,43 @@ export function formatearMes(mes: string): string {
   return MES.format(new Date(Date.UTC(anio, numero - 1, 1)));
 }
 
-/** «Regresión» o «Promedio». */
+const NOMBRES_METODO: Readonly<Record<string, string>> = {
+  promedio: 'Promedio',
+  regresion: 'Regresión',
+  sesgo_hora: 'Promedio con sesgo por hora',
+  ocf: 'Promedio con sesgo y pesos por hora',
+  regresion_hora: 'Regresión con constante por hora',
+};
+
+/** Nombre para mostrar de un método: «Regresión», «Promedio con sesgo por hora», etc. */
 export function nombreMetodo(metodo: string): string {
-  if (metodo === 'regresion') return 'Regresión';
-  if (metodo === 'promedio') return 'Promedio';
-  return metodo;
+  return NOMBRES_METODO[metodo] ?? metodo;
 }
 
-/** Modelos y pesos de un día que pasa: «ICON 0,42 · GFS 0,18 · … · constante −1,0 km/h». */
+/** Un valor por hora UTC como texto: «0,42» si no cambia con la hora, «0,08 a 0,21» si cambia. */
+function rango(valores: readonly number[], formato: Intl.NumberFormat): string {
+  const menor = formato.format(Math.min(...valores));
+  const mayor = formato.format(Math.max(...valores));
+  return menor === mayor ? menor : `${menor} a ${mayor}`;
+}
+
+function media(valores: readonly number[]): number {
+  return valores.reduce((a, b) => a + b, 0) / valores.length;
+}
+
+/**
+ * Modelos y pesos de un día que pasa, de mayor a menor peso: «ICON 0,42 · GFS 0,18 · … · constante −1,0 km/h».
+ * Lo que cambia con la hora UTC va como rango: «constante de −1,2 a +0,8 km/h según la hora».
+ */
 export function textoPesos(dia: DiaPropio): string {
   if (dia.pesos === null) return '';
-  const pesos = [...dia.pesos.entries()].sort((a, b) => b[1] - a[1]);
-  const partes = pesos.map(([m, w]) => `${nombreEntrada(m)} ${PESO.format(w)}`);
-  if (dia.constante !== null && dia.constante !== 0) partes.push(`constante ${CONSTANTE.format(dia.constante)} km/h`);
+  const pesos = [...dia.pesos.entries()].sort((a, b) => media(b[1]) - media(a[1]));
+  const partes = pesos.map(([m, w]) => `${nombreEntrada(m)} ${rango(w, PESO)}`);
+  const c = dia.constante;
+  if (c !== null && c.some((x) => x !== 0)) {
+    const texto = rango(c, CONSTANTE);
+    partes.push(texto.includes(' a ') ? `constante de ${texto} km/h según la hora` : `constante ${texto} km/h`);
+  }
   return partes.join(' · ');
 }
 

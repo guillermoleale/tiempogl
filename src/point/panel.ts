@@ -814,14 +814,20 @@ export class PanelPunto {
   /** Método y resultado de la compuerta de cada día de anticipación. */
   private tablaDiasPropio(m: ModeloPropio): HTMLElement {
     const juntas = `las ${String(m.ajuste.entrenamiento.estaciones)} estaciones juntas`;
+    const v2 = m.ajuste.version === 2;
     const filas = m.ajuste.dias.map((d) => {
       const c = d.compuerta;
+      const titulo = v2
+        ? c.bordes
+            .map((b) => `${b.borde === 'cercano' ? 'Al comienzo' : 'Al final'} del día le ganó en ${String(b.ganados)} de ${String(b.meses)} meses`)
+            .join('; ')
+        : `Con ${juntas}, le ganó en ${String(c.ganados)} de ${String(c.meses)} meses`;
       const resultado =
         d.pasa && c.mejoraMedia !== null && c.mejoraMinima !== null
           ? [
               el('td', {
                 texto: formatearMejora(c.mejoraMedia),
-                atributos: { title: `Con ${juntas}, le ganó en ${String(c.ganados)} de ${String(c.meses)} meses` },
+                atributos: { title: titulo },
               }),
               el('td', { texto: formatearMejora(c.mejoraMinima) }),
             ]
@@ -840,7 +846,9 @@ export class PanelPunto {
     });
     return el('table', {}, [
       el('caption', {
-        texto: `Cuánto menos erra que el mejor modelo solo (error medio absoluto) con ${juntas}, en promedio y en el peor mes`,
+        texto: v2
+          ? `Cuánto menos erra que el mejor modelo solo (error medio absoluto) en ${m.estacion.nombre}, en promedio y en el peor mes. Se mide al comienzo y al final de cada día: va el peor de los dos`
+          : `Cuánto menos erra que el mejor modelo solo (error medio absoluto) con ${juntas}, en promedio y en el peor mes`,
       }),
       el('thead', {}, [
         el('tr', {}, [
@@ -857,13 +865,12 @@ export class PanelPunto {
   /** Modelos de entrada y pesos de cada día, plegados. */
   private pesosPropio(m: ModeloPropio): HTMLElement {
     const estaciones = String(m.ajuste.entrenamiento.estaciones);
+    const donde = m.ajuste.version === 2 ? `en ${m.estacion.nombre}` : `con las ${estaciones} estaciones juntas`;
     const lineas = m.ajuste.dias.map((d) => {
       const nombre = textoDias(d.dia);
       if (!d.pasa) return el('p', { texto: `${nombre}: no se muestra.` });
       const contra =
-        d.mejorModelo === null
-          ? ''
-          : ` Mejor modelo solo de ese día en el entrenamiento, con las ${estaciones} estaciones juntas: ${nombreEntrada(d.mejorModelo)}.`;
+        d.mejorModelo === null ? '' : ` Mejor modelo solo de ese día en el entrenamiento, ${donde}: ${nombreEntrada(d.mejorModelo)}.`;
       if (d.metodo === 'promedio') {
         return el('p', {
           texto: `${nombre} · promedio de ${String(d.modelos.length)} modelos, con el mismo peso: ${d.modelos.map(nombreEntrada).join(', ')}.${contra}`,
@@ -881,23 +888,33 @@ export class PanelPunto {
     const desde = meses.map((c) => c.desde ?? '').sort()[0];
     const hasta = meses.map((c) => c.hasta ?? '').sort().at(-1);
     const licencia = el('a', { texto: 'CC BY 2.5 AR', atributos: { href: ENLACES.ccBy25Ar } });
+    const v2 = m.ajuste.version === 2;
+    const nombre = m.estacion.nombre;
+    const ajuste = formatearDiaHora(m.ajuste.calculado);
     const notas = [
       el('p', { clase: 'nota' }, [
         `Entrenamiento: del ${formatearFecha(entrenamiento.desde)} al ${formatearFecha(entrenamiento.hasta)} (${String(entrenamiento.dias)} días). `,
-        `Los modelos de cada día se eligen con las ${String(entrenamiento.estaciones)} estaciones de la región y los pesos se ajustan con ${m.estacion.nombre}, contra el viento de cada hora del dato horario del SMN (`,
+        v2
+          ? `Los modelos de cada día se eligen y los pesos se ajustan con ${nombre}, contra el viento de cada hora del dato horario del SMN (`
+          : `Los modelos de cada día se eligen con las ${String(entrenamiento.estaciones)} estaciones de la región y los pesos se ajustan con ${nombre}, contra el viento de cada hora del dato horario del SMN (`,
         licencia,
         ').',
       ]),
     ];
     if (desde !== undefined && hasta !== undefined) {
+      const periodo = `de ${formatearMes(desde)} a ${formatearMes(hasta)}`;
       notas.push(
         el('p', {
           clase: 'nota',
-          texto: `Compuerta: de ${formatearMes(desde)} a ${formatearMes(hasta)}, el método de cada día tiene que errar menos que el mejor modelo solo en todos los meses. Se mide con las ${String(entrenamiento.estaciones)} estaciones juntas y con los pronósticos emitidos N × 24 h antes de cada hora. Si un día deja de pasar, no se muestra. Se rehace cada semana; último ajuste: ${formatearDiaHora(m.ajuste.calculado)}.`,
+          texto: v2
+            ? `Compuerta: ${periodo}, el método de cada día tiene que errar menos que el mejor modelo solo en todos los meses, en ${nombre}. Se mide en los dos extremos de cada día, con los pronósticos emitidos (N − 1) × 24 h y N × 24 h antes de cada hora, y tiene que ganar en los dos. En cada día se prueban cuatro métodos: el de la primera versión (regresión o promedio) y tres que corrigen el sesgo de cada modelo según la hora UTC. Si pasan varios, queda el más simple; si no pasa ninguno, el día no se muestra. Se rehace cada semana; último ajuste: ${ajuste}.`
+            : `Compuerta: ${periodo}, el método de cada día tiene que errar menos que el mejor modelo solo en todos los meses. Se mide con las ${String(entrenamiento.estaciones)} estaciones juntas y con los pronósticos emitidos N × 24 h antes de cada hora. Si un día deja de pasar, no se muestra. Se rehace cada semana; último ajuste: ${ajuste}.`,
         }),
         el('p', {
           clase: 'nota limites-compuerta',
-          texto: `Lo que la compuerta no mide: ${m.estacion.nombre} sola, donde se ajustan los pesos, ni la anticipación de esta columna. Acá el día N se cuenta desde la corrida más vieja de las entradas, ⌈(hora − corrida) / 24 h⌉: usa pronósticos hasta un día más nuevos que los medidos. Los de menos de 24 h, del día 1, no se midieron.`,
+          texto: v2
+            ? 'Lo que la compuerta no mide: el medio de cada día, entre sus dos extremos. Acá el día N se cuenta desde la corrida más vieja de las entradas, ⌈(hora − corrida) / 24 h⌉. Con cuatro métodos probados en cada día, alguno puede pasar por azar.'
+            : `Lo que la compuerta no mide: ${nombre} sola, donde se ajustan los pesos, ni la anticipación de esta columna. Acá el día N se cuenta desde la corrida más vieja de las entradas, ⌈(hora − corrida) / 24 h⌉: usa pronósticos hasta un día más nuevos que los medidos. Los de menos de 24 h, del día 1, no se midieron.`,
         }),
       );
     }

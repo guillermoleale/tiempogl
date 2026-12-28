@@ -7,30 +7,48 @@ import { type Estacion } from './verificacion';
 import { pedirJson } from './red';
 import { HOST_DATOS, hora, lista, numero, numeroONulo, objeto, texto } from './trabajos';
 
+/** La compuerta en uno de los dos bordes del día (ajuste de la versión 2). */
+export interface BordeCompuerta {
+  /** «cercano»: el comienzo del día, con los pronósticos del día N − 1; «lejano»: el final, con los del día N. */
+  readonly borde: string;
+  readonly meses: number;
+  readonly ganados: number;
+  readonly mejoraMedia: number | null;
+  readonly mejoraMinima: number | null;
+}
+
 /** Resultado de la compuerta de un día: el método contra el mejor modelo solo, mes por mes. */
 export interface CompuertaDia {
   readonly pasa: boolean;
   /** Meses probados y meses en que el método le ganó al mejor modelo solo. */
   readonly meses: number;
   readonly ganados: number;
-  /** Mejora media y la del peor mes, como fracción (0,059 es 5,9 %). */
+  /** Mejora media y la del peor mes, como fracción (0,059 es 5,9 %). En la versión 2, las del peor borde. */
   readonly mejoraMedia: number | null;
   readonly mejoraMinima: number | null;
   /** Primer y último mes probados, como AAAA-MM. */
   readonly desde: string | null;
   readonly hasta: string | null;
+  /** Cada borde del día, en la versión 2. Vacío en la versión 1. */
+  readonly bordes: readonly BordeCompuerta[];
 }
+
+/** Horas UTC de un día: la constante y cada peso traen un valor por hora. */
+export const HORAS_DEL_DIA = 24;
 
 /** Ajuste de un día de anticipación. Si no pasa la compuerta, no tiene pesos y no se muestra. */
 export interface DiaPropio {
   readonly dia: number;
-  /** «regresion» o «promedio». */
+  /** «promedio», «regresion», «sesgo_hora», «ocf» o «regresion_hora». */
   readonly metodo: string;
   /** Modelos de entrada de ese día, con el nombre de la API. */
   readonly modelos: readonly string[];
-  /** Valor = constante + Σ peso · modelo, en km/h. */
-  readonly constante: number | null;
-  readonly pesos: ReadonlyMap<string, number> | null;
+  /**
+   * Valor = constante + Σ peso · modelo, en km/h, con los de la hora UTC de la hora de validez: 24 valores,
+   * uno por hora. En un ajuste de la versión 1 son el mismo en todas las horas.
+   */
+  readonly constante: readonly number[] | null;
+  readonly pesos: ReadonlyMap<string, readonly number[]> | null;
   /** El modelo de menor error en el entrenamiento: contra él se mide la mejora. */
   readonly mejorModelo: string | null;
   readonly pasa: boolean;
@@ -39,6 +57,11 @@ export interface DiaPropio {
 }
 
 export interface AjustePropio {
+  /**
+   * 1: compuerta con las 7 estaciones juntas y los pronósticos de N × 24 h antes (hasta el 28/12/2026).
+   * 2: compuerta en Rosario Aero sola, al comienzo y al final de cada día, con métodos por hora UTC.
+   */
+  readonly version: 1 | 2;
   /** Cuándo corrió el ajuste semanal. */
   readonly calculado: Date;
   /** False si el ajuste tiene más de 15 días: entonces la publicación no trae valores. */
@@ -88,6 +111,7 @@ export interface ModeloPropio {
   readonly horas: readonly HoraPropia[];
 }
 
+// Versión del archivo. La forma del ajuste que lleva adentro la dice la versión del ajuste (1 o 2).
 const VERSION = 1;
 const FECHA = /^\d{4}-\d\d-\d\d$/;
 const MES = /^\d{4}-\d\d$/;
@@ -115,7 +139,33 @@ export function urlPropio(): string {
   return `${HOST_DATOS}/propio/rosario.json`;
 }
 
-function leerDia(valor: unknown, i: number): DiaPropio {
+/** Un valor por hora UTC: la lista de 24 de la versión 2, o el número de la versión 1 repetido. */
+function porHora(valor: unknown, que: string, version: 1 | 2): number[] {
+  if (version === 1) return new Array<number>(HORAS_DEL_DIA).fill(numero(valor, que));
+  const valores = lista(valor, que).map((v) => numero(v, que));
+  if (valores.length !== HORAS_DEL_DIA) throw new Error(`${que}: no trae un valor por hora`);
+  return valores;
+}
+
+const ORDEN_BORDES = ['cercano', 'lejano'];
+
+function leerBordes(valor: unknown): BordeCompuerta[] {
+  if (valor === undefined) return [];
+  return Object.entries(objeto(valor, 'bordes'))
+    .map(([borde, b]) => {
+      const x = objeto(b, `borde ${borde}`);
+      return {
+        borde,
+        meses: numero(x['meses'], 'meses'),
+        ganados: numero(x['ganados'], 'ganados'),
+        mejoraMedia: numeroONulo(x['mejoraMedia'], 'mejoraMedia'),
+        mejoraMinima: numeroONulo(x['mejoraMinima'], 'mejoraMinima'),
+      };
+    })
+    .sort((a, b) => ORDEN_BORDES.indexOf(a.borde) - ORDEN_BORDES.indexOf(b.borde));
+}
+
+function leerDia(valor: unknown, i: number, version: 1 | 2): DiaPropio {
   const d = objeto(valor, `día ${String(i)}`);
   const c = objeto(d['compuerta'], 'compuerta');
   const pesos = d['pesos'] === null ? null : objeto(d['pesos'], 'pesos');
@@ -123,8 +173,8 @@ function leerDia(valor: unknown, i: number): DiaPropio {
     dia: numero(d['dia'], 'dia'),
     metodo: texto(d['metodo'], 'metodo'),
     modelos: lista(d['modelos'], 'modelos').map((m) => texto(m, 'modelo')),
-    constante: numeroONulo(d['constante'], 'constante'),
-    pesos: pesos === null ? null : new Map(Object.entries(pesos).map(([m, w]) => [m, numero(w, `peso de ${m}`)])),
+    constante: d['constante'] === null ? null : porHora(d['constante'], 'constante', version),
+    pesos: pesos === null ? null : new Map(Object.entries(pesos).map(([m, w]) => [m, porHora(w, `peso de ${m}`, version)])),
     mejorModelo: textoONulo(d['mejorModelo'], 'mejorModelo'),
     pasa: booleano(d['pasa'], 'pasa'),
     motivo: textoONulo(d['motivo'], 'motivo'),
@@ -136,8 +186,16 @@ function leerDia(valor: unknown, i: number): DiaPropio {
       mejoraMinima: numeroONulo(c['mejoraMinima'], 'mejoraMinima'),
       desde: mesONulo(c['desde'], 'compuerta.desde'),
       hasta: mesONulo(c['hasta'], 'compuerta.hasta'),
+      bordes: version === 2 ? leerBordes(c['bordes']) : [],
     },
   };
+}
+
+/** Versión del ajuste. El índice del mapa la lleva desde la versión 2: sin ella, es la 1. */
+export function versionAjuste(valor: unknown): 1 | 2 {
+  if (valor === undefined || valor === 1) return 1;
+  if (valor === 2) return 2;
+  throw new Error('ajuste: versión no reconocida');
 }
 
 /** Lee propio/rosario.json. Lanza un error si no tiene la forma esperada. */
@@ -146,8 +204,9 @@ export function leerModeloPropio(datos: unknown): ModeloPropio {
   if (o['version'] !== VERSION) throw new Error('modelo propio: versión no reconocida');
   const e = objeto(o['estacion'], 'estación');
   const a = objeto(o['ajuste'], 'ajuste');
+  const version = versionAjuste(a['version']);
   const ent = objeto(a['entrenamiento'], 'entrenamiento');
-  const dias = lista(a['dias'], 'dias').map(leerDia);
+  const dias = lista(a['dias'], 'dias').map((d, i) => leerDia(d, i, version));
   dias.sort((x, y) => x.dia - y.dia);
   const horas = lista(o['horas'], 'horas').map((h, i) => {
     const f = objeto(h, `hora ${String(i)}`);
@@ -175,6 +234,7 @@ export function leerModeloPropio(datos: unknown): ModeloPropio {
     variable: texto(o['variable'], 'variable'),
     unidades: texto(o['unidades'], 'unidades'),
     ajuste: {
+      version,
       calculado: hora(a['calculado'], 'calculado'),
       vigente: booleano(a['vigente'], 'vigente'),
       entrenamiento: {
