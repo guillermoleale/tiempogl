@@ -106,6 +106,7 @@ Cambio aparte: el «Paso 1» de «Cambio aparte: animación del pronóstico con 
 
 - En la primera vuelta, mientras espera una bajada lenta, nada dice que está esperando: el botón dice «Pausar» y el cuadro no cambia. Con la nubosidad de ECMWF IFS son unos 17 s. Está en `src/app.ts`.
 - La prueba «con el satélite no se pide ningún archivo .om» de `e2e/precarga.spec.ts` falla a veces en celular: un pedido de más después de volver a lo observado. Ya pasó en la etapa B de la Fase 8.
+- A la vista, el botón ▶ no dice qué va a reproducir: «Reproducir las próximas 6 h» y «Reproducir lo observado» están solo en `aria-label`, para lectores de pantalla. Está en `src/timeline/control.ts`.
 
 ## Revisión del código y textos del modelo propio · 28/12/2026
 
