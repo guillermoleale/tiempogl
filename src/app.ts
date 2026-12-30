@@ -10,6 +10,7 @@ import {
   type ModeloPronostico,
   OPACIDAD_PRONOSTICO,
   PASO_OBSERVADO_MIN,
+  PUNTO_FIJO,
   REFRESCO_GIBS_MS,
   REFRESCO_MODELO_MS,
   REFRESCO_RAYOS_MS,
@@ -35,6 +36,7 @@ import {
   type CapaPanel,
   type CapaPronostico,
   type CapaSatelite,
+  fijarZonaOm,
   leerUrlCapa,
   precargarCapa,
   pronosticoProbabilidad,
@@ -48,6 +50,7 @@ import { PronosticoEnMapa } from './map/pronostico';
 import { PuntoEnMapa } from './map/punto';
 import { RayosEnMapa } from './map/rayos';
 import { SateliteEnMapa } from './map/satelite';
+import { zonaDeDatos } from './map/zona';
 import { DatosPunto } from './point/datos';
 import { PanelPunto } from './point/panel';
 import { DatosPropio } from './point/propio';
@@ -164,6 +167,16 @@ function elemento(id: string): HTMLElement {
   return nodo;
 }
 
+/**
+ * Fija la zona de datos de los .om: la vista del mapa, ampliada hasta el punto
+ * del panel. Devuelve true si la zona nueva sale de la anterior.
+ */
+function fijarZona(mapa: MapLibreMap, punto: { readonly lat: number; readonly lon: number }): boolean {
+  const b = mapa.getBounds();
+  const z = zonaDeDatos({ oeste: b.getWest(), sur: b.getSouth(), este: b.getEast(), norte: b.getNorth() }, punto);
+  return fijarZonaOm(z.oeste, z.sur, z.este, z.norte);
+}
+
 /** Estado de la vista y su coordinación con el mapa y los controles. */
 class App {
   private capa: CapaSatelite = CAPAS_SATELITE[0];
@@ -223,6 +236,8 @@ class App {
   private readonly verificacion = new DatosVerificacion();
   /** Modelo propio de viento en Rosario Aero: lo muestra solo el panel. */
   private readonly propio = new DatosPropio();
+  /** Punto del panel: la zona de datos de los .om lo incluye aunque salga de la vista. */
+  private puntoZona: { readonly lat: number; readonly lon: number } = PUNTO_FIJO;
 
   constructor(
     mapa: MapLibreMap,
@@ -231,6 +246,13 @@ class App {
     private readonly problemaMapaBase: string | null,
   ) {
     this.variableEfectiva = this.capaPronostico.variable;
+    // Zona de datos de los .om: la vista y el punto del panel. Se fija antes del
+    // primer pedido de una capa o de la precarga, y cambia al mover el mapa. Si
+    // sale de la anterior, la capa vuelve a pedir sus tiles.
+    fijarZona(mapa, this.puntoZona);
+    mapa.on('moveend', () => {
+      if (fijarZona(mapa, this.puntoZona)) this.pronostico.recargarZona();
+    });
     this.satelite = new SateliteEnMapa(mapa);
     this.pronostico = new PronosticoEnMapa(mapa, this.opacidad, () => {
       this.dibujar();
@@ -246,6 +268,9 @@ class App {
       this.capaPronostico.variable,
       (punto, celda) => {
         this.marca.mostrar(punto.lat, punto.lon, celda);
+        // Antes de que el panel lea el valor de la capa en el punto.
+        this.puntoZona = punto;
+        if (fijarZona(mapa, punto)) this.pronostico.recargarZona();
       },
       () => {
         this.programarEstado();
@@ -688,17 +713,22 @@ class App {
     const capaArchivo = pedida === null ? null : leerUrlCapa(pedida);
     const archivo = capaArchivo === null ? null : leerUrlArchivo(capaArchivo.urlArchivo);
     if (pedida === null || capaArchivo === null || archivo === null) {
-      this.precarga.cancelar(null);
+      this.precarga.cancelar([]);
       return;
     }
     if (this.cargandoDominio || this.pronostico.urlVisible !== pedida) {
-      // La hora elegida va primero: se corta lo pendiente, salvo el archivo de esa misma hora.
-      this.precarga.cancelar({ urlArchivo: capaArchivo.urlArchivo, variable: capaArchivo.variable });
+      // La hora elegida va primero: se corta lo pendiente, salvo el archivo de esa
+      // misma hora y los de la tanda que va a seguir, que se aprovechan.
+      const siguiente = this.cargandoDominio ? null : this.tanda(pedida, this.eje);
+      this.precarga.cancelar([
+        { urlArchivo: capaArchivo.urlArchivo, variable: capaArchivo.variable },
+        ...(siguiente?.horas.map((h) => h.archivo) ?? []),
+      ]);
       return;
     }
     const tanda = this.tanda(pedida, this.eje);
     if (tanda === null) {
-      this.precarga.cancelar(null);
+      this.precarga.cancelar([]);
       return;
     }
     this.precarga.iniciar(tanda.clave, tanda.horas.map((h) => h.archivo));
@@ -986,7 +1016,9 @@ class App {
     raiz['capaOm'] = this.pronostico.urlVisible ?? '';
     const url = this.pronostico.urlVisible;
     this.panel.fijarCapaEnMapa(
-      visible === null || url === null ? null : { url, capa: visible.capa, archivo: visible.archivo },
+      visible === null || url === null
+        ? null
+        : { url, capa: visible.capa, archivo: visible.archivo, recarga: this.pronostico.recargas },
     );
 
     if (paso?.tipo === 'pronostico') {

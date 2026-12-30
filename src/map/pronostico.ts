@@ -1,5 +1,5 @@
-import type { MapLibreMap } from 'maplibre-gl';
-import { atribucionCapa } from '../layers';
+import type { MapLibreMap, RasterTileSource } from 'maplibre-gl';
+import { atribucionCapa, leePorZona } from '../layers';
 import { capaDebajoDeRotulos } from './orden';
 import type { ResultadoCarga } from './precarga';
 
@@ -32,6 +32,9 @@ export class PronosticoEnMapa {
   private pendiente: Pendiente | null = null;
   private contador = 0;
   private errorPendiente: string | null = null;
+  /** Fuentes que se están volviendo a cargar con una zona nueva, por id. */
+  private readonly recargando = new Set<string>();
+  private recargasVisible = 0;
 
   constructor(
     private readonly mapa: MapLibreMap,
@@ -41,8 +44,12 @@ export class PronosticoEnMapa {
     mapa.on('sourcedata', (e) => {
       if (this.pendiente !== null && e.sourceId === this.pendiente.id && e.tile !== undefined) this.revisarPendiente();
     });
+    mapa.on('sourcedata', (e) => {
+      if (e.tile !== undefined && this.recargando.has(e.sourceId)) this.revisarRecarga();
+    });
     mapa.on('idle', () => {
       this.revisarPendiente();
+      this.revisarRecarga();
     });
     mapa.on('error', (e: { sourceId?: string; error?: unknown }) => {
       if (this.pendiente === null || e.sourceId !== this.pendiente.id) return;
@@ -60,6 +67,14 @@ export class PronosticoEnMapa {
   /** URL (om:// o wrf://) de la capa que se está cargando, o null. */
   get urlPendiente(): string | null {
     return this.pendiente?.url ?? null;
+  }
+
+  /**
+   * Cuántas veces terminó de cargarse de nuevo la capa visible con una zona
+   * nueva. El valor leído en un punto antes de eso puede no ser el del archivo.
+   */
+  get recargas(): number {
+    return this.recargasVisible;
   }
 
   /** Error al cargar la capa pendiente, si lo hubo. */
@@ -123,6 +138,21 @@ export class PronosticoEnMapa {
     if (pendiente !== null && this.listaParaSoltar(pendiente.url)) this.cambiar();
   }
 
+  /**
+   * Vuelve a pedir los tiles de la capa visible y de la pendiente, si leen por
+   * zona: los que ya tienen se pidieron con la zona anterior. Mientras llegan,
+   * MapLibre sigue mostrando los que hay. La pendiente sigue lista para `soltar`.
+   */
+  recargarZona(): void {
+    for (const capa of [this.visible, this.pendiente]) {
+      if (capa === null || !leePorZona(capa.url)) continue;
+      const fuente = this.mapa.getSource<RasterTileSource>(capa.id);
+      if (fuente === undefined) continue;
+      fuente.setUrl(capa.url);
+      this.recargando.add(capa.id);
+    }
+  }
+
   fijarOpacidad(opacidad: number): void {
     this.opacidad = opacidad;
     if (this.visible !== null) this.mapa.setPaintProperty(this.visible.id, 'raster-opacity', opacidad);
@@ -183,6 +213,16 @@ export class PronosticoEnMapa {
     this.alCambiar();
   }
 
+  /** Si la capa visible terminó de cargarse de nuevo, avisa para volver a leer el punto. */
+  private revisarRecarga(): void {
+    const visible = this.visible;
+    if (visible === null || !this.recargando.has(visible.id)) return;
+    if (!this.mapa.isSourceLoaded(visible.id)) return;
+    this.recargando.delete(visible.id);
+    this.recargasVisible += 1;
+    this.alCambiar();
+  }
+
   private avisarPendiente(resultado: ResultadoCarga): void {
     const pendiente = this.pendiente;
     const avisar = pendiente?.avisar ?? null;
@@ -199,6 +239,7 @@ export class PronosticoEnMapa {
 
   private quitar(capa: Cargada | null): void {
     if (capa === null) return;
+    this.recargando.delete(capa.id);
     if (this.mapa.getLayer(capa.id)) this.mapa.removeLayer(capa.id);
     if (this.mapa.getSource(capa.id)) this.mapa.removeSource(capa.id);
   }

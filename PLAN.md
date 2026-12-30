@@ -576,13 +576,61 @@ Pruebas:
 
 Cierre: `docs/estado.md` actualizado y el commit del paso. La revisión en producción se hace después del despliegue y va en un commit aparte a `docs/estado.md`.
 
+**Paso 2. Las 6 horas rápido: solo la zona y las 6 horas a la vez**
+
+Pedido y aprobado por el usuario el 30/12/2026, después de la revisión en producción del paso 1: la primera vuelta tardaba 42 s en llegar al sexto cuadro. Cubre el punto 3 de abajo para ECMWF y GFS.
+
+Medido antes de planearlo, el 30/12/2026, con un cambio temporal. Fue desde el VPS, con el Chromium de Playwright, en la vista inicial, con la caché vacía y en 1280 × 800:
+
+| Capa | Primer cuadro | Sexto cuadro | Por hora |
+|---|---|---|---|
+| ECMWF IFS, precipitación, sin cambios | 5,2 s | 27,9 s | 1,38 MiB, 23 pedidos |
+| … solo la zona | 2,3 s | 7,4 s | 0,25 MiB, 5 pedidos |
+| … la zona y las 6 horas a la vez | 1,8 s | 5,3 s | 0,25 MiB, 5 pedidos |
+| GFS, temperatura, sin cambios | 8,8 s | 47,1 s | 2,2 MiB, 37 pedidos |
+| … la zona y las 6 horas a la vez | 2,1 s | 5,6 s | 0,25 MiB, 5 pedidos |
+
+El valor en Rosario es el mismo con y sin la zona. S3 sirve los `.om` por HTTP/1.1.
+
+Qué hace:
+
+- **Zona.** El sitio le dice a la librería qué zona mira: la vista del mapa, ampliada hasta el punto del panel con 1° de margen. Se fija al abrir, al mover el mapa y al elegir otro punto, con `updateCurrentBounds` de la librería fijada. La librería se usa solo en `src/layers/om.ts`. De cada archivo se bajan los bloques de la zona. Los valores no cambian: es la misma grilla, leída solo en la zona.
+- **Precarga con los mismos rangos.** Pide los rangos de la zona (`getRanges`), los mismos que lee la capa. Así lo bajado se usa, y nada se pide dos veces.
+- **Las 6 horas a la vez.** La precarga pide todos los archivos de la tanda juntos, en orden. Una tanda nueva aprovecha lo que ya se está bajando y corta lo demás. Vale también para el WRF.
+
+Decidido el 30/12/2026:
+
+1. **Mover o alejar el mapa** no corta la animación. Corregido al implementarlo, porque MapLibre no vuelve a pedir los tiles que ya tiene: al soltar el mapa, si la zona nueva sale de la anterior, la capa que se ve y la que se prepara vuelven a pedir sus tiles, y se baja lo que falta. Mientras se arrastra, la parte nueva queda sin capa. Acercar no baja nada. Con el mundo entero a la vista, la zona es la grilla entera, como antes del paso 2.
+2. **El punto del panel fuera de la vista.** La zona lo incluye, así «En el mapa» sigue con valor. Medido: con la vista sola, GFS daba «sin dato». Si el punto nuevo sale de la zona con la que se pidió la capa, por ejemplo con «Rosario» y el mapa lejos, la capa se vuelve a pedir y «En el mapa» vuelve a leer el valor.
+3. **El WRF** sigue bajando su archivo entero: recortarlo es el punto 1 de abajo.
+
+Pruebas:
+
+- Vitest: la zona con la vista y el punto, la precarga a la vez y la capa que se vuelve a pedir con la zona nueva.
+- e2e:
+  - con ECMWF, cada hora pide como mucho 8 pedidos;
+  - con el punto fuera de la vista, «En el mapa» tiene valor;
+  - al mover el mapa en la misma hora, la capa cubre la vista nueva;
+  - con el mapa lejos de Rosario, el botón «Rosario» lee la capa con la zona nueva;
+  - la precarga espera a que terminen los 6 archivos antes de pasar a la hora siguiente.
+  - Siguen igual las pruebas de 2 vueltas, la de «nada se pide dos veces» y la de capa contra panel contra API.
+
+**Criterio de aceptación del paso 2:**
+
+- Dónde: en producción, medido desde el VPS con la caché vacía, en 1280 × 800 y 390 × 844.
+- Capas: precipitación de ECMWF IFS y temperatura de GFS.
+- Resultado: primer cuadro en 3 s o menos desde el toque, sexto cuadro en 6 s o menos, y 0,5 MiB o menos por hora.
+- Pasan la suite e2e completa, lint, test y build.
+
+Cierre: `docs/estado.md` actualizado y el commit «Animación de las próximas 6 horas: solo la zona y las 6 horas a la vez». El diff se muestra antes de subirlo a main.
+
 **Qué incluye, después del paso 1**
 
 1. **WRF por bloques.** El trabajo programado de `tiempogl-trabajos` publica cada hora partida en bloques de celdas, por ejemplo de 64 × 64. El navegador baja solo los bloques que tocan la pantalla. Los valores son los mismos del SMN, solo recortados: el trabajo sigue sin corregir ni promediar. La dirección de los bloques vive en `src/sources/trabajos.ts`, como la de hoy.
    - Estimado, sin medir, para una vista regional: unos 35 KB por hora en temperatura y unos 2,5 MB para 72 h. Hay que medirlo.
    - Escrituras en R2: con bloques de 64 × 64, la grilla queda en 16 × 20 = 320 bloques. Como archivos sueltos serían 46.080 por corrida (320 bloques, 2 variables, 72 horas) y unos 5,5 millones por mes con 4 corridas por día. El plan gratis de R2 da 1 millón de escrituras por mes (`docs/spike.md`, punto 15). A resolver en el plan del cambio: bloques más grandes, o un archivo por hora con los bloques comprimidos por separado y un índice, leído por rangos.
 2. **Zoom alejado.** A definir: qué pasa cuando la vista abarca casi todo el país. Si se baja una celda de cada tantas, se toma tal cual, sin promediar: promediar sería suavizar, y CLAUDE.md lo prohíbe. Hoy cada píxel del tile ya toma una sola celda, la que contiene su centro. Definir también qué muestran en ese caso el valor del panel y el contorno de la celda: hoy leen la celda del mapa.
-3. **ECMWF y GFS (`.om`).** Falta confirmarlo en una vista regional: cuánto baja la librería por hora y si lee solo los rangos de la zona que se ve. Decidir según lo medido si hace falta algo más.
+3. **ECMWF y GFS (`.om`).** Falta confirmarlo en una vista regional: cuánto baja la librería por hora y si lee solo los rangos de la zona que se ve. Decidir según lo medido si hace falta algo más. Hecho en el paso 2: con la zona, cada hora baja 0,25 MiB.
 4. **Animación de más horas.** El paso 1 anima las 6 horas de la precarga. Con los datos por zona, decidir cuántas horas anima y si precarga antes de arrancar. Cada cuadro muestra modelo, corrida y validez, como hoy.
    - Las horas salen del eje, que se lee de los metadatos de cada fuente.
    - Si la animación cruza «ahora», el corte entre observado y pronosticado se sigue viendo.

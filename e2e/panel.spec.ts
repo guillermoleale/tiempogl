@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { urlCorridaApi, urlSeriePunto } from '../src/sources/puntual';
-import { abrirCapas, abrirPanel, clicEnElMapa } from './ayuda';
+import { abrirCapas, abrirPanel, clicEnElMapa, esCelular } from './ayuda';
 
 // Criterio de aceptación de la Fase 4: una prueba automática compara el valor
 // del panel con el de la API para un punto y hora dados.
@@ -176,5 +176,84 @@ test.describe('panel por punto', () => {
     await panel.getByRole('button', { name: 'Rosario' }).click();
     await expect(panel).toHaveAttribute('data-punto', 'Rosario');
     await expect(panel).toHaveAttribute('data-lat', '-32.95');
+  });
+
+  test('con el punto fuera de la vista, «En el mapa» sigue con el valor de la capa', async ({ page }) => {
+    test.skip(esCelular(page), 'arrastra el mapa con el mouse');
+    // De cada .om se baja la zona de la vista, ampliada hasta el punto del panel.
+    // GFS tiene grilla regular: con la vista sola, la capa no tendría la celda de Rosario.
+    await abrir(page);
+    await abrirCapas(page);
+    await page.getByRole('radio', { name: 'GFS' }).check();
+    await page.getByRole('radio', { name: 'Temperatura' }).check();
+    const corte = Number(await page.locator('#barra-tiempo').getAttribute('data-corte'));
+    await page.locator('#barra-tiempo input[type=range]').fill(String(corte + 2));
+    const enMapa = page.locator('#panel-punto div.en-mapa');
+    await expect(enMapa).toHaveAttribute('data-dominio', 'ncep_gfs013', { timeout: 60_000 });
+    await expect(enMapa).toHaveAttribute('data-valor', /\d/, { timeout: 60_000 });
+
+    // Tres arrastres de 700 px: a zoom 7 son unos 11°, y Rosario sale de la vista.
+    for (let i = 0; i < 3; i++) {
+      await page.mouse.move(900, 400);
+      await page.mouse.down();
+      await page.mouse.move(200, 400, { steps: 10 });
+      await page.mouse.up();
+    }
+    await page.getByRole('button', { name: 'Paso siguiente' }).click();
+    const hora = (await page.locator('#encabezado').getAttribute('data-hora-utc')) ?? '';
+    await expect(enMapa).toHaveAttribute('data-hora-utc', hora, { timeout: 60_000 });
+    await expect(enMapa).toHaveAttribute('data-valor', /\d/);
+  });
+
+  test('con el mapa lejos de Rosario, el botón «Rosario» lee la capa con la zona nueva', async ({ page }) => {
+    test.skip(esCelular(page), 'arrastra el mapa con el mouse');
+    // La capa de una hora tiene la zona que había al pedirla: la vista y el punto
+    // del panel. Si el punto nuevo sale de esa zona, la capa se vuelve a pedir y el
+    // valor se vuelve a leer. La referencia es otra pestaña, con Rosario desde el principio.
+    await abrir(page);
+    await abrirCapas(page);
+    await page.getByRole('radio', { name: 'GFS' }).check();
+    await page.getByRole('radio', { name: 'Temperatura' }).check();
+    const corte = Number(await page.locator('#barra-tiempo').getAttribute('data-corte'));
+    await page.locator('#barra-tiempo input[type=range]').fill(String(corte + 2));
+    const panel = page.locator('#panel-punto');
+    const enMapa = panel.locator('div.en-mapa');
+    await expect(enMapa).toHaveAttribute('data-valor', /\d/, { timeout: 60_000 });
+
+    // Tres arrastres de 860 px que terminan sobre el mapa, unos 12° al este, y un
+    // clic: la hora siguiente se pide con la vista y ese punto, sin Rosario.
+    for (let i = 0; i < 3; i++) {
+      await page.mouse.move(1240, 400);
+      await page.mouse.down();
+      await page.mouse.move(380, 400, { steps: 10 });
+      await page.mouse.up();
+    }
+    await clicEnElMapa(page, { x: 820, y: 450 });
+    await expect(panel).toHaveAttribute('data-punto', '');
+    await page.getByRole('button', { name: 'Paso siguiente' }).click();
+    const hora = (await page.locator('#encabezado').getAttribute('data-hora-utc')) ?? '';
+    await expect(enMapa).toHaveAttribute('data-hora-utc', hora, { timeout: 60_000 });
+    await expect(enMapa).toHaveAttribute('data-valor', /\d/, { timeout: 60_000 });
+    await panel.getByRole('button', { name: 'Rosario' }).click();
+    await expect(panel).toHaveAttribute('data-punto', 'Rosario');
+
+    const otra = await page.context().newPage();
+    await abrir(otra);
+    await abrirCapas(otra);
+    await otra.getByRole('radio', { name: 'GFS' }).check();
+    await otra.getByRole('radio', { name: 'Temperatura' }).check();
+    await otra.locator('#barra-tiempo input[type=range]').fill(String(corte + 3));
+    const referencia = otra.locator('#panel-punto div.en-mapa');
+    await expect(referencia).toHaveAttribute('data-hora-utc', hora, { timeout: 60_000 });
+    await expect(referencia).toHaveAttribute('data-valor', /\d/, { timeout: 60_000 });
+    const corrida = (await enMapa.getAttribute('data-corrida-utc')) ?? '';
+    test.skip(
+      (await referencia.getAttribute('data-corrida-utc')) !== corrida,
+      'las dos pestañas leyeron corridas distintas de GFS',
+    );
+    const valor = (await referencia.getAttribute('data-valor')) ?? '';
+    await otra.close();
+    await expect(enMapa).toHaveAttribute('data-hora-utc', hora);
+    await expect(enMapa).toHaveAttribute('data-valor', valor, { timeout: 30_000 });
   });
 });

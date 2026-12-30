@@ -1,12 +1,12 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, type Request, test } from '@playwright/test';
 import { type MetadatosCorrida, pedirMetadatosCorrida } from '../src/sources/openmeteo';
 import { abrirCapas, cerrarCapas } from './ayuda';
 
 // Precarga de las horas que siguen a la elegida (cambio pedido aparte de las fases).
 //
 // Al ver una hora de pronóstico, el navegador pide a S3 los archivos de las horas
-// del eje que caen dentro de las 6 siguientes, de la más cercana a la más lejana,
-// sin cambiar lo que se muestra. Al pasar a una hora precargada, no se vuelve a
+// del eje que caen dentro de las 6 siguientes, todos a la vez, sin cambiar lo que
+// se muestra. Al pasar a una hora precargada, no se vuelve a
 // pedir su archivo. Con el satélite, o después de cambiar de modelo, no se
 // precarga nada del modelo anterior.
 
@@ -43,6 +43,20 @@ async function abrir(page: Page): Promise<Pedido[]> {
   return pedidos;
 }
 
+/** Cuántos pedidos de archivos .om a S3 siguen en camino. Se llama antes de abrir. */
+function contarEnCamino(page: Page): () => number {
+  let enCamino = 0;
+  page.on('request', (pedido) => {
+    if (ARCHIVO_OM.test(pedido.url())) enCamino++;
+  });
+  const terminar = (pedido: Request): void => {
+    if (ARCHIVO_OM.test(pedido.url())) enCamino--;
+  };
+  page.on('requestfinished', terminar);
+  page.on('requestfailed', terminar);
+  return () => enCamino;
+}
+
 /** Índice en la barra de cada hora de pronóstico de la corrida. */
 async function indicesPronostico(page: Page, meta: MetadatosCorrida): Promise<Map<number, number>> {
   const corte = Number(await page.locator('#barra-tiempo').getAttribute('data-corte'));
@@ -74,7 +88,8 @@ function horaConPasoDeUnaHora(horas: readonly number[]): { elegida: number; sigu
 test.describe('precarga de las horas siguientes', () => {
   test.setTimeout(240_000);
 
-  test('se precargan las 6 horas siguientes, en orden, sin cambiar lo que se muestra', async ({ page }) => {
+  test('se precargan las 6 horas siguientes, a la vez, sin cambiar lo que se muestra', async ({ page }) => {
+    const enCamino = contarEnCamino(page);
     const pedidos = await abrir(page);
     const meta = await pedirMetadatosCorrida('ecmwf_ifs');
     const indices = await indicesPronostico(page, meta);
@@ -85,7 +100,7 @@ test.describe('precarga de las horas siguientes', () => {
     await esperarHora(page, elegida);
     const visto = Date.now();
 
-    // Se piden los archivos de las 6 horas siguientes, de la más cercana a la más lejana.
+    // Se piden los archivos de las 6 horas siguientes, todos a la vez.
     const esperados = siguientes.map((t) => archivo('ecmwf_ifs', t));
     const primerPedido = (a: string): number | undefined =>
       pedidos.find((p) => p.archivo === a && p.cuando >= visto)?.cuando;
@@ -95,8 +110,11 @@ test.describe('precarga de las horas siguientes', () => {
         timeout: 150_000,
       })
       .toBe(HORAS_PRECARGA);
-    const orden = esperados.map((a) => primerPedido(a) ?? 0);
-    expect(orden, 'de la más cercana a la más lejana').toEqual([...orden].sort((a, b) => a - b));
+    // De a uno, cada archivo empezaría cuando termina el anterior: más de 1 s entre el primero y el último.
+    const primeros = esperados.map((a) => primerPedido(a) ?? 0);
+    expect(Math.max(...primeros) - Math.min(...primeros), 'ms entre el primer pedido de cada archivo').toBeLessThan(
+      1_000,
+    );
     const masAlla = posteriores.map((t) => archivo('ecmwf_ifs', t));
     expect(
       pedidos.filter((p) => p.cuando >= visto && masAlla.includes(p.archivo)),
@@ -116,6 +134,8 @@ test.describe('precarga de las horas siguientes', () => {
     test.info().annotations.push({ type: 'hora elegida', description: iso(elegida) });
 
     // La hora siguiente ya está en el caché: al pasar a ella no se vuelve a pedir su archivo.
+    // Los 6 archivos se bajan a la vez: se espera a que terminen todos.
+    await expect.poll(enCamino, { message: 'pedidos .om en camino', timeout: 60_000 }).toBe(0);
     const [proxima] = siguientes;
     if (proxima === undefined) throw new Error('sin hora siguiente');
     const paso = Date.now();
@@ -136,9 +156,12 @@ test.describe('precarga de las horas siguientes', () => {
     await esperarHora(page, elegida);
 
     // De vuelta en lo observado, con el deslizador, se corta la precarga y no se pide nada más.
+    // La señal de corte de la librería llega solo a la lectura de los datos: los archivos
+    // que ya estaban en camino pueden terminar de leer sus metadatos. Se cuenta desde 2 s después.
     const corte = Number(await page.locator('#barra-tiempo').getAttribute('data-corte'));
     await page.locator('#barra-tiempo input[type=range]').fill(String(corte - 1));
     await expect(page.locator('#encabezado')).toHaveAttribute('data-tipo', 'observado');
+    await page.waitForTimeout(2_000);
     const desde = Date.now();
     await page.waitForTimeout(10_000);
     expect(pedidos.filter((p) => p.cuando >= desde).map((p) => p.archivo)).toEqual([]);
@@ -152,7 +175,7 @@ test.describe('precarga de las horas siguientes', () => {
     await page.locator('#barra-tiempo input[type=range]').fill(String(indices.get(elegida)));
     await esperarHora(page, elegida);
 
-    // Sin el corte, la precarga de ECMWF seguiría unos 30 s más: 6 archivos, de a uno.
+    // Sin el corte, la precarga de ECMWF seguiría bajando sus 6 archivos.
     // Se cuenta desde que se ve GFS, porque un pedido salido justo antes del clic no es un error.
     await abrirCapas(page);
     await page.getByRole('radio', { name: 'GFS' }).check();

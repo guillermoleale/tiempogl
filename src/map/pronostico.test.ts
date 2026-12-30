@@ -6,7 +6,9 @@ type Oyente = (e: Record<string, unknown>) => void;
 
 /** Mapa falso: fuentes, capas, opacidades y eventos, como los maneja MapLibre. */
 class MapaFalso {
-  readonly fuentes = new Map<string, { url: string; cargada: boolean }>();
+  readonly fuentes = new Map<string, { url: string; cargada: boolean; setUrl: (url: string) => void }>();
+  /** Ids de las fuentes que se volvieron a pedir con `setUrl`, en orden. */
+  readonly recargadas: string[] = [];
   readonly capas: { id: string; type: string }[] = [{ id: 'etiquetas', type: 'symbol' }];
   readonly opacidad = new Map<string, number>();
   private readonly oyentes = new Map<string, Oyente[]>();
@@ -28,7 +30,17 @@ class MapaFalso {
 
   addSource(id: string, fuente: { url: string }): void {
     if (this.fuentes.has(id)) throw new Error(`fuente repetida ${id}`);
-    this.fuentes.set(id, { url: fuente.url, cargada: false });
+    const nueva = {
+      url: fuente.url,
+      cargada: false,
+      // Como MapLibre: vuelve a pedir los tiles y la fuente deja de estar cargada.
+      setUrl: (url: string): void => {
+        nueva.url = url;
+        nueva.cargada = false;
+        this.recargadas.push(id);
+      },
+    };
+    this.fuentes.set(id, nueva);
   }
   addLayer(capa: { id: string; type: string; paint: Record<string, number> }, antes?: string): void {
     const i = antes === undefined ? this.capas.length : this.capas.findIndex((c) => c.id === antes);
@@ -74,6 +86,7 @@ class MapaFalso {
 const A = 'om://a.om?variable=cape';
 const B = 'om://b.om?variable=cape';
 const C = 'om://c.om?variable=cape';
+const WRF = 'wrf://datos/2026-12-30T0000/cape.gz?variable=cape';
 
 function preparar(): { mapa: MapaFalso; capa: PronosticoEnMapa; cambios: () => number } {
   const mapa = new MapaFalso();
@@ -230,6 +243,58 @@ describe('PronosticoEnMapa', () => {
     expect(capa.urlPendiente).toBeNull();
     expect(mapa.fuentes.size).toBe(1);
     expect(mapa.visibles()).toEqual([A]);
+  });
+
+  it('recargarZona vuelve a pedir la visible y la pendiente; al terminar la visible, avisa', () => {
+    const { mapa, capa, cambios } = preparar();
+    capa.mostrar(A);
+    mapa.terminarCarga(A);
+    capa.mostrar(B);
+    const [idA, idB] = [...mapa.fuentes.keys()];
+    capa.recargarZona();
+    expect(mapa.recargadas).toEqual([idA, idB]);
+    expect(capa.urlVisible, 'mientras recarga, sigue a la vista').toBe(A);
+    expect(capa.recargas).toBe(0);
+    const antes = cambios();
+    mapa.emitir('idle');
+    expect(capa.recargas, 'todavía no llegaron los tiles').toBe(0);
+    mapa.terminarCarga(A);
+    expect(capa.recargas).toBe(1);
+    expect(cambios()).toBe(antes + 1);
+    mapa.emitir('idle');
+    expect(capa.recargas, 'avisa una sola vez').toBe(1);
+  });
+
+  it('una pendiente recargada avisa cuando pasa a visible y termina de cargar', () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    mapa.terminarCarga(A);
+    capa.mostrar(B);
+    capa.recargarZona();
+    mapa.terminarCarga(B);
+    expect(capa.urlVisible).toBe(B);
+    expect(capa.recargas).toBe(1);
+  });
+
+  it('una preparada sigue lista para soltar después de recargarZona', async () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(A);
+    mapa.terminarCarga(A);
+    const lista = capa.preparar(B);
+    mapa.terminarCarga(B);
+    expect(await lista).toEqual({ estado: 'listo' });
+    capa.recargarZona();
+    expect(capa.listaParaSoltar(B)).toBe(true);
+    capa.soltar();
+    expect(capa.urlVisible).toBe(B);
+  });
+
+  it('recargarZona no vuelve a pedir las capas que no leen por zona', () => {
+    const { mapa, capa } = preparar();
+    capa.mostrar(WRF);
+    mapa.terminarCarga(WRF);
+    capa.recargarZona();
+    expect(mapa.recargadas).toEqual([]);
   });
 
   it('informa el error de la capa pendiente y avisa el cambio', () => {

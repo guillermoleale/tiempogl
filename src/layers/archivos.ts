@@ -85,6 +85,14 @@ export function celdaEnPunto(urlCapa: string, lat: number, lon: number): Promise
     : celdaEnPuntoRejilla(urlCapa, lat, lon);
 }
 
+/**
+ * La capa lee solo la zona fijada con `fijarZonaOm`: las de Open-Meteo. Las del
+ * trabajo programado leen el archivo entero.
+ */
+export function leePorZona(urlCapa: string): boolean {
+  return leerUrlCapaOm(urlCapa) !== null;
+}
+
 /** Atribución de la fuente de una capa, para la línea de créditos del mapa. */
 export function atribucionCapa(urlCapa: string): string {
   switch (leerUrlCapaRejilla(urlCapa)?.esquema) {

@@ -2,6 +2,79 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Animación de las próximas 6 horas: solo la zona y las 6 horas a la vez · 30/12/2026
+
+Es el paso 2 del cambio aparte. Lo pidió el usuario después de la revisión en producción del paso 1, en la que la primera vuelta con ECMWF IFS tardó 9 s en mostrar el primer cuadro y 42 s en el sexto. Había dos causas: cada hora bajaba la grilla del mundo, y las 6 horas bajaban de a una. El plan, con la medición previa, está en `PLAN.md`.
+
+**Qué hace:**
+
+- **Zona.** El sitio le dice a la librería qué zona mira: la vista del mapa, ampliada hasta el punto del panel con 1° de margen. La zona se fija al abrir, al mover el mapa y al elegir otro punto. De cada `.om` se bajan solo los bloques de la zona, y los valores son los mismos.
+- **Capa con la zona nueva.** La librería lee la zona al recibir el pedido de cada tile, y MapLibre no vuelve a pedir los tiles que ya tiene. Por eso, si la zona nueva sale de la anterior, la capa que se ve y la que se prepara vuelven a pedir sus tiles, y «En el mapa» vuelve a leer el valor.
+  - Sin esto, después de un arrastre largo la capa cubría solo la parte que ya se veía, y el botón «Rosario» con el mapa lejos dejaba «En el mapa» sin dato.
+  - Mientras se arrastra, la parte nueva queda sin capa y se completa al soltar.
+- **Precarga.** Pide los mismos rangos que la capa.
+- **Las 6 horas a la vez.** La precarga baja las 6 horas juntas. Una tanda nueva aprovecha lo que ya se está bajando y corta lo demás. Vale también para el WRF, que sigue bajando su archivo entero.
+
+**Medido en la vista previa local.** Desde el VPS, con el Chromium de Playwright, la caché vacía y la vista inicial:
+
+| Capa | Tamaño | Primer cuadro | Sexto cuadro | Por hora |
+|---|---|---|---|---|
+| ECMWF IFS, precipitación | 1280 × 800 | 2,1 s | 5,6 s | 0,25 MiB, 5 pedidos |
+| ECMWF IFS, precipitación | 390 × 844 | 1,7 s | 5,2 s | 0,25 MiB, 5 pedidos |
+| GFS, temperatura | 1280 × 800 | 1,7 s | 5,3 s | 0,25 MiB, 5 pedidos |
+| GFS, temperatura | 390 × 844 | 1,7 s | 5,2 s | 0,25 MiB, 5 pedidos |
+
+- **Antes del cambio,** en 1280 × 800:
+  - ECMWF tardaba 5,2 s en el primer cuadro y 27,9 s en el sexto, con 1,38 MiB y 23 pedidos por hora.
+  - GFS tardaba 8,8 s y 47,1 s, con 2,2 MiB y 37 pedidos por hora.
+- Después del primer cuadro, cada cuadro dura los 0,7 s mínimos.
+- **El valor en Rosario es el mismo con y sin la zona:** 0 mm/h y 20,1 °C.
+- **Con Rosario fuera de la vista,** la capa de GFS da 18,8 °C, igual que el panel. Con la zona igual a la vista sola, daba «sin dato».
+- **En la misma hora, con GFS y temperatura,** se probaron un arrastre corto, uno de 840 px, alejar 3 niveles y alejar hasta el mínimo. Fue en 1280 × 800 y 390 × 844, con capturas. Después de soltar, la capa cubre la vista entera.
+  - Con el mundo entero a la vista, la capa no se veía a los 5 s de soltar, y sí a los 25 s, en las dos pasadas. Al alejarse hasta el mínimo, la zona pasa a ser la grilla entera, unos 2 MiB por hora con GFS, y recién ahí se baja. En producción, sin la zona, ya está bajada desde el principio y se ve enseguida.
+- **Con la capa que se vuelve a pedir,** los tiempos y lo bajado por hora no cambian: 2,0 y 5,5 s con ECMWF y 1,8 y 5,3 s con GFS en 1280 × 800. Al abrir, la capa no se vuelve a pedir.
+
+**Archivos:**
+
+- Cambian `src/layers/om.ts`, `src/layers/archivos.ts`, `src/layers/index.ts`, `src/map/precarga.ts`, `src/map/precarga.test.ts`, `src/map/pronostico.ts`, `src/map/pronostico.test.ts`, `src/point/panel.ts` y `src/app.ts`.
+- Son nuevos `src/map/zona.ts` y `src/map/zona.test.ts`.
+- En las pruebas cambian `e2e/animacion-pronostico.spec.ts`, `e2e/panel.spec.ts` y `e2e/precarga.spec.ts`.
+- En el plan, el paso 2 de `PLAN.md`.
+
+**Pruebas:**
+
+- **Vitest:** 252 pruebas en 30 archivos. Cubren:
+  - la zona;
+  - la precarga, que pide todo a la vez y aprovecha lo que está en camino;
+  - `cancelar`, que conserva los archivos que se le indican;
+  - la capa que se vuelve a pedir con la zona nueva: la visible, la pendiente y la preparada, y no las del WRF.
+- **e2e:**
+  - Con ECMWF, cada hora pide como mucho 8 pedidos. Se midieron 5.
+  - Con el punto fuera de la vista, «En el mapa» tiene valor.
+  - Al mover el mapa en la misma hora, la capa cubre la vista nueva. Se compara un rectángulo de la parte nueva con la capa y sin ella.
+  - Con el mapa lejos de Rosario, el botón «Rosario» lee la capa con la zona nueva: el valor es el mismo que en otra pestaña con Rosario desde el principio.
+  - Las dos fallan sin el arreglo de la capa: la primera ve el mapa base solo, y en la segunda «En el mapa» queda sin dato.
+  - Sueltan el arrastre sobre el mapa. En el Chromium de Playwright, un arrastre que se suelta sobre el panel lateral termina recién con el movimiento siguiente del mouse, y con 1 px alcanza: la capa se completa igual.
+  - En `e2e/precarga.spec.ts`:
+    - entre el primer pedido de cada uno de los 6 archivos pasa menos de 1 s (antes se comprobaba el orden de a uno);
+    - antes de pasar a la hora siguiente, se espera a que terminen.
+  - «Con el satélite no se pide ningún archivo .om» cuenta desde 2 s después de volver a lo observado.
+    - En la librería 0.3.4, la señal de corte de `prefetchVariable` llega solo a la lectura de los datos. Los archivos que ya estaban en camino pueden terminar de leer sus metadatos.
+    - Es la causa probable de la falla ocasional anotada el 28/12.
+- Suite e2e completa, con el Chromium de Playwright: 99 pasaron, 6 se saltearon a propósito (2 son las nuevas, que arrastran con el mouse y no corren en el celular) y 1 falló.
+  - La que falló es «en un celular chico, con el error medido en el aviso de confianza, tampoco».
+  - Falla igual contra el sitio publicado, sin este cambio. Ver «Para después».
+- Lint y compilación pasan.
+
+**Falta:** medir el criterio de aceptación en producción, después del despliegue, y anotarlo en un commit aparte.
+
+### Para después
+
+- El WRF sigue bajando su archivo entero: 1,2 MB por hora en temperatura. Recortarlo es el punto 1 del plan, «WRF por bloques», y lo hace el trabajo programado.
+- Las 6 horas empiezan a bajar recién con el toque, así que el primer cuadro tarda unos 2 s. Precargarlas mientras se mira lo observado costaría 1,5 MiB por visita, aunque no se toque el botón. Está en `src/app.ts`.
+- A 360 × 640, con GFS y la frase del error medido, la cabecera del panel plegado no entra entera. Pasa cuando el encabezado suma el aviso «Se está publicando la corrida…». La prueba está en `e2e/flujo.spec.ts` y el diseño, en `src/style.css`.
+- Si se mueve el mapa durante la animación, la precarga sigue con la zona anterior: cada cuadro siguiente baja lo que falta al prepararse y puede durar más de 0,7 s. Está en `revisarPrecarga`, en `src/app.ts`.
+
 ## Botones de la barra: no se corren al reproducir · 30/12/2026
 
 Arreglo de un renglón «para después» de la revisión en producción de los dos botones. En el celular, al tocar «▶ Observado», los botones bajaban 25 px, y un segundo toque en el mismo lugar caía fuera de «Pausar».
@@ -69,7 +142,6 @@ Ajuste del «Paso 1» de la animación, pedido por el usuario después del despl
 
 - Desde lo observado, «▶ Próximas 6 h» pasa a la primera hora de pronóstico, pero esa hora no se pide porque no se anima. Hasta que carga el primer cuadro, el mapa queda sin capa y el encabezado dice «Cargando» con esa hora. Pasa también si se toca el botón antes de que cargue la hora elegida. Está en `reproducirPronostico`, en `src/app.ts`.
   En producción se vio igual: el encabezado dice que carga las 15:00 y lo primero que baja es el archivo de las 16:00.
-- Las 6 horas bajan de a una y recién después del toque. En producción, en la primera vuelta, cada cuadro nuevo tardó de 6 a 8 s. Está en `src/map/precarga.ts`.
 - Al cambiar de ECMWF IFS al WRF, «▶ Próximas 6 h» se deshabilita hasta 0,45 s y vuelve, porque mientras carga el modelo nuevo no hay tanda. Está en `dibujar`, en `src/app.ts`.
 
 ## Fase 8: compuerta del modelo propio medida como se publica · 28/12/2026
@@ -175,7 +247,6 @@ Cambio aparte: el «Paso 1» de «Cambio aparte: animación del pronóstico con 
 ### Para después
 
 - En la primera vuelta, mientras espera una bajada lenta, nada dice que está esperando: el botón dice «Pausar» y el cuadro no cambia. Con la nubosidad de ECMWF IFS son unos 17 s. Está en `src/app.ts`.
-- La prueba «con el satélite no se pide ningún archivo .om» de `e2e/precarga.spec.ts` falla a veces en celular: un pedido de más después de volver a lo observado. Ya pasó en la etapa B de la Fase 8.
 
 ## Revisión del código y textos del modelo propio · 28/12/2026
 

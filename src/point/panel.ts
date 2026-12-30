@@ -80,6 +80,8 @@ export interface CapaEnMapa {
   readonly url: string;
   readonly capa: CapaPanel;
   readonly archivo: ArchivoCorrida;
+  /** Cambia cuando la capa terminó de cargarse de nuevo con otra zona: el valor se vuelve a leer. */
+  readonly recarga: number;
 }
 
 type EstadoSerie =
@@ -286,7 +288,14 @@ export class PanelPunto {
 
   /** Capa de pronóstico en pantalla, o null si no hay. */
   fijarCapaEnMapa(capa: CapaEnMapa | null): void {
-    if (capa?.url === this.capaEnMapa?.url) return;
+    if (capa?.url === this.capaEnMapa?.url) {
+      // La misma capa, cargada de nuevo con otra zona: solo se vuelve a leer el valor.
+      if (capa?.recarga !== this.capaEnMapa?.recarga) {
+        this.capaEnMapa = capa;
+        this.actualizarEnMapa();
+      }
+      return;
+    }
     this.capaEnMapa = capa;
     this.pedir();
     this.actualizarEnMapa();
@@ -1057,7 +1066,7 @@ export class PanelPunto {
     const dominio = buscarDominio(capa.archivo.dominio);
     const enCeldaApi = enPanel && estado?.estado === 'listo' && dominio !== undefined && celdaDeLaApi(dominio);
     const { lat, lon } = enCeldaApi ? estado.datos.serie : this.punto;
-    const clave = `${capa.url}|${String(lat)}|${String(lon)}`;
+    const clave = `${capa.url}|${String(capa.recarga)}|${String(lat)}|${String(lon)}`;
     if (this.enMapa?.clave === clave) return;
     const punto = this.punto;
     Promise.all([valorEnPunto(capa.url, lat, lon), celdaEnPunto(capa.url, lat, lon)]).then(

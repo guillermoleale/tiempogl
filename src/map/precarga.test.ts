@@ -70,19 +70,10 @@ const archivos = (...urls: string[]): ArchivoPrecarga[] => urls.map((urlArchivo)
 const esperar = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 
 describe('Precarga', () => {
-  it('baja de a un archivo, en orden', async () => {
+  it('pide todos los archivos a la vez, en orden', () => {
     const bajada = new BajadaFalsa();
     const precarga = new Precarga(bajada.bajar);
     precarga.iniciar('k', archivos('a', 'b', 'c'));
-    await esperar();
-    expect(bajada.urls()).toEqual(['a']);
-    bajada.pedidos[0]?.terminar();
-    await esperar();
-    expect(bajada.urls()).toEqual(['a', 'b']);
-    bajada.pedidos[1]?.terminar();
-    await esperar();
-    bajada.pedidos[2]?.terminar();
-    await esperar();
     expect(bajada.urls()).toEqual(['a', 'b', 'c']);
   });
 
@@ -105,26 +96,38 @@ describe('Precarga', () => {
     await esperar();
     precarga.iniciar('k2', archivos('x'));
     await esperar();
-    expect(bajada.pedidos[0]?.senal.aborted).toBe(true);
-    expect(bajada.urls()).toEqual(['a', 'x']);
+    expect(bajada.pedidos.map((p) => p.senal.aborted)).toEqual([true, true, false]);
+    expect(bajada.urls()).toEqual(['a', 'b', 'x']);
   });
 
-  it('cancelar corta todo, salvo el archivo de la hora recién elegida', async () => {
+  it('una tanda nueva aprovecha lo que ya se está bajando y no lo vuelve a pedir', async () => {
     const bajada = new BajadaFalsa();
     const precarga = new Precarga(bajada.bajar);
-    precarga.iniciar('k', archivos('a', 'b'));
+    precarga.iniciar('k1', archivos('a', 'b', 'c'));
+    precarga.iniciar('k2', archivos('b', 'c', 'd'));
+    expect(bajada.urls()).toEqual(['a', 'b', 'c', 'd']);
+    expect(bajada.pedidos.map((p) => p.senal.aborted)).toEqual([true, false, false, false]);
+    const b = precarga.esperar({ urlArchivo: 'b', variable: 'v' });
+    bajada.pedidos[1]?.terminar();
+    expect(await b).toEqual({ estado: 'listo' });
+  });
+
+  it('cancelar corta todo, salvo los archivos que se conservan', async () => {
+    const bajada = new BajadaFalsa();
+    const precarga = new Precarga(bajada.bajar);
+    precarga.iniciar('k', archivos('a', 'b', 'c'));
     await esperar();
-    precarga.cancelar({ urlArchivo: 'a', variable: 'v' });
+    precarga.cancelar(archivos('a', 'c'));
     expect(precarga.claveActual).toBeNull();
-    expect(bajada.pedidos[0]?.senal.aborted).toBe(false);
+    expect(bajada.pedidos.map((p) => p.senal.aborted)).toEqual([false, true, false]);
     bajada.pedidos[0]?.terminar();
     await esperar();
-    expect(bajada.urls(), 'no sigue con el resto de la tanda').toEqual(['a']);
+    expect(bajada.urls(), 'no pide nada más').toEqual(['a', 'b', 'c']);
 
-    precarga.iniciar('k2', archivos('c'));
+    precarga.iniciar('k2', archivos('x'));
     await esperar();
-    precarga.cancelar(null);
-    expect(bajada.pedidos[1]?.senal.aborted).toBe(true);
+    precarga.cancelar([]);
+    expect(bajada.pedidos.map((p) => p.senal.aborted)).toEqual([false, true, true, true]);
   });
 
   it('con la misma clave y otros archivos, empieza otra tanda', async () => {
@@ -134,11 +137,21 @@ describe('Precarga', () => {
     await esperar();
     precarga.iniciar('k', archivos('a', 'c'));
     await esperar();
-    expect(bajada.pedidos[0]?.senal.aborted).toBe(true);
+    expect(bajada.pedidos.map((p) => p.senal.aborted)).toEqual([false, true, false]);
+    expect(bajada.urls()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('un archivo terminado se vuelve a pedir en una tanda nueva: lo sirve el caché', async () => {
+    const bajada = new BajadaFalsa();
+    const precarga = new Precarga(bajada.bajar);
+    precarga.iniciar('k1', archivos('a'));
+    bajada.pedidos[0]?.terminar();
+    await esperar();
+    precarga.iniciar('k2', archivos('a'));
     expect(bajada.urls()).toEqual(['a', 'a']);
   });
 
-  it('esperar avisa cuando termina cada archivo, el que se baja y los que siguen en cola', async () => {
+  it('esperar avisa cuando termina cada archivo', async () => {
     const bajada = new BajadaFalsa();
     const precarga = new Precarga(bajada.bajar);
     precarga.iniciar('k', archivos('a', 'b'));
@@ -164,7 +177,7 @@ describe('Precarga', () => {
     expect(await precarga.esperar({ urlArchivo: 'b', variable: 'v' })).toEqual({ estado: 'listo' });
   });
 
-  it('esperar da un corte al descartar la tanda, al archivo que se baja y a los de la cola', async () => {
+  it('esperar da un corte al descartar la tanda', async () => {
     const bajada = new BajadaFalsa();
     const precarga = new Precarga(bajada.bajar);
     precarga.iniciar('k', archivos('a', 'b'));

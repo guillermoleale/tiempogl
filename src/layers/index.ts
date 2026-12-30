@@ -47,12 +47,13 @@ export {
   atribucionCapa,
   type CapaArchivo,
   celdaEnPunto,
+  leePorZona,
   leerUrlCapa,
   precargarCapa,
   registrarProtocolos,
   urlCapa,
   valorEnPunto,
 } from './archivos';
-export { seMuestraPorHora } from './om';
+export { fijarZonaOm, seMuestraPorHora } from './om';
 export type { ContornoCelda, EscalaOm, FranjaColor } from './om';
 export type { CapaPanel, CapaPronostico, CapaRayos, CapaSatelite } from './tipos';

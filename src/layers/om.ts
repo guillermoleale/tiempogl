@@ -2,18 +2,23 @@
 // Si la librería cambia, el arreglo queda acá.
 
 import {
+  currentBounds,
   defaultOmProtocolSettings,
   deltaTimeHoursAt,
+  domainOptions,
   getCellFromLatLong,
   getColorScale,
   getProtocolInstance,
+  getRanges,
   getValueFromLatLong,
   LruBlockCache,
   type OmProtocolSettings,
   omProtocol,
+  updateCurrentBounds,
   variableUsesDeltaTime,
 } from '@openmeteo/weather-map-layer';
 import { addProtocol } from 'maplibre-gl';
+import { leerUrlArchivo } from '../sources/openmeteo';
 
 /** Tamaño de cada bloque del caché, el mismo que usa la librería por defecto. */
 const BLOQUE_BYTES = 64 * 1024;
@@ -50,11 +55,36 @@ export function registrarProtocoloOm(): void {
 }
 
 /**
+ * Fija la zona que leen la capa y la precarga, en grados. De cada archivo se
+ * bajan solo los bloques que la cubren, no la grilla del mundo; los valores son
+ * los mismos del archivo. La librería la lleva a los bordes de los tiles y la
+ * recorta a la grilla de cada modelo.
+ *
+ * Devuelve true si la zona nueva sale de la anterior. La librería lee la zona
+ * al recibir el pedido de cada tile, y MapLibre no vuelve a pedir los tiles que
+ * ya tiene: los pedidos con la zona anterior quedan sin datos fuera de ella, y
+ * hay que pedirlos de nuevo.
+ */
+export function fijarZonaOm(oeste: number, sur: number, este: number, norte: number): boolean {
+  const antes = currentBounds;
+  updateCurrentBounds([oeste, sur, este, norte]);
+  const ahora = currentBounds;
+  if (antes === undefined || ahora === undefined) return false;
+  // La misma prueba que usa la librería para volver a usar los datos que ya leyó.
+  const [oesteAntes, surAntes, esteAntes, norteAntes] = antes;
+  const [oesteAhora, surAhora, esteAhora, norteAhora] = ahora;
+  return !(oesteAhora >= oesteAntes && surAhora >= surAntes && esteAhora <= esteAntes && norteAhora <= norteAntes);
+}
+
+/**
  * Baja al caché los datos de una variable de un archivo .om, los mismos que
- * después lee la capa, sin mostrar nada. Se corta con `senal`.
+ * después lee la capa, sin mostrar nada: los de la zona fijada, o la grilla
+ * entera si no hay zona. Se corta con `senal`.
  */
 export async function precargarCapaOm(urlArchivo: string, variable: string, senal: AbortSignal): Promise<void> {
-  await getProtocolInstance(AJUSTES).omFileReader.prefetchVariable(urlArchivo, variable, null, senal);
+  const dominio = domainOptions.find((d) => d.value === leerUrlArchivo(urlArchivo)?.dominio);
+  const rangos = dominio === undefined || currentBounds === undefined ? null : getRanges(dominio.grid, currentBounds);
+  await getProtocolInstance(AJUSTES).omFileReader.prefetchVariable(urlArchivo, variable, rangos, senal);
 }
 
 /** Franja de la escala: desde este valor (incluido) hasta el inicio de la siguiente. */

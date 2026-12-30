@@ -15,6 +15,8 @@ import { abrirCapas, cerrarCapas, servirRayos, servirWrf } from './ayuda';
 // - desde lo observado, el mismo botón pasa a la primera hora de pronóstico y anima
 //   las 6 siguientes;
 // - en la última hora de la corrida el botón queda deshabilitado;
+// - de cada .om se baja solo la zona de la vista: pocos pedidos por hora;
+// - al mover el mapa en la misma hora, la capa cubre la vista nueva;
 // - los botones de la barra no se corren al reproducir ni al pausar;
 // - si una hora no carga, la animación se pausa y avisa, y esa hora no queda
 //   como vista (hallazgo 4.2 de docs/revision-2026-12-28.md).
@@ -22,6 +24,8 @@ import { abrirCapas, cerrarCapas, servirRayos, servirWrf } from './ayuda';
 
 const HORA = 3_600_000;
 const HORAS_ANIMADAS = 6;
+/** Tope de pedidos por hora de un .om de ECMWF IFS con la zona de la vista: se midieron 5. */
+const PEDIDOS_POR_HORA_CON_ZONA = 8;
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 /** Hora de validez en la ruta de un archivo: `….om` de Open-Meteo o `…/{variable}.gz` del WRF. */
 const VALIDEZ_ARCHIVO = /\/(\d{4})-(\d\d)-(\d\d)T(\d\d)(\d\d)(?:\.om|\/[a-z0-9_]+\.gz)$/;
@@ -333,6 +337,48 @@ test.describe('animación de las próximas 6 horas de pronóstico', () => {
     );
     comprobarCuadros(cuadros, elegida, 2);
     comprobarPedidos(pedidos, pausa, elegida, cuadros);
+    // De cada archivo se baja solo la zona de la vista: unos pocos pedidos por
+    // hora. La grilla del mundo eran 23 (medido el 30/12/2026).
+    const porHora = new Map<number, number>();
+    for (const p of pedidos.filter((q) => q.cuando < pausa)) porHora.set(p.validez, (porHora.get(p.validez) ?? 0) + 1);
+    expect(Math.max(...porHora.values()), 'pedidos de una hora, con la zona de la vista').toBeLessThanOrEqual(
+      PEDIDOS_POR_HORA_CON_ZONA,
+    );
+  });
+
+  test('al mover el mapa en la misma hora, la capa cubre la vista nueva', async ({ page }) => {
+    test.skip(test.info().project.name === 'celular', 'arrastra el mapa con el mouse');
+    // La capa lee la zona fijada al pedir cada tile, y MapLibre no vuelve a pedir
+    // los que ya tiene: al soltar el mapa, si la zona nueva sale de la anterior,
+    // la capa vuelve a pedir sus tiles. GFS, temperatura: la capa pinta todo.
+    await abrir(page);
+    await elegir(page, 'GFS');
+    await elegir(page, 'Temperatura');
+    const corte = Number(await page.locator('#barra-tiempo').getAttribute('data-corte'));
+    await page.locator('#barra-tiempo input[type=range]').fill(String(corte + 2));
+    await esperarHora(page, Date.parse((await page.locator('#encabezado').getAttribute('data-hora-utc')) ?? ''));
+
+    // Un arrastre de 860 px hacia el oeste, que termina sobre el mapa, lejos del panel.
+    await page.mouse.move(1240, 400);
+    await page.mouse.down();
+    await page.mouse.move(380, 400, { steps: 20 });
+    await page.mouse.up();
+
+    // Un rectángulo de la vista nueva, a la derecha de lo que se veía antes y de
+    // los paneles: con la capa y sin ella, la imagen tiene que cambiar.
+    const recorte = { x: 680, y: 300, width: 220, height: 180 };
+    const opacidad = page.getByRole('slider', { name: 'Opacidad de la capa de pronóstico' });
+    const foto = async (valor: string): Promise<Buffer> => {
+      await opacidad.fill(valor);
+      await page.waitForTimeout(500);
+      return page.screenshot({ clip: recorte });
+    };
+    await expect
+      .poll(async () => (await foto('75')).equals(await foto('0')), {
+        message: 'la capa cubre la vista nueva',
+        timeout: 60_000,
+      })
+      .toBe(false);
   });
 
   test('en la última hora de la corrida el botón queda deshabilitado', async ({ page, context }) => {
