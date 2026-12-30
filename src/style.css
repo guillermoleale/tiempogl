@@ -216,6 +216,7 @@ legend {
 
 .controles {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   /* Deja lugar al rótulo «ahora», que va arriba de la pista. */
@@ -231,8 +232,47 @@ legend {
   cursor: pointer;
 }
 
+/* Un botón de reproducir por tramo, con el color del tramo en la pista. */
+.controles .reproducir {
+  flex-shrink: 0;
+  padding: 0 8px;
+  color: var(--texto);
+  white-space: nowrap;
+}
+
+.controles .reproducir.observado {
+  border-color: var(--observado);
+}
+
+.controles .reproducir.pronostico {
+  border-color: var(--pronostico);
+}
+
+.reproducir .icono {
+  margin-right: 4px;
+}
+
+.reproducir.observado .icono {
+  color: var(--observado);
+}
+
+.reproducir.pronostico .icono {
+  color: var(--pronostico);
+}
+
+.controles .reproducir:disabled {
+  border-color: #cbd2d9;
+  color: var(--suave);
+  cursor: default;
+}
+
+.reproducir:disabled .icono {
+  color: inherit;
+}
+
 .hora-elegida {
   margin-left: 8px;
+  white-space: nowrap;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

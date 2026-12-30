@@ -5,12 +5,15 @@ import { abrirCapas, cerrarCapas, servirRayos, servirWrf } from './ayuda';
 
 // Cambio aparte, paso 1: animación de las próximas 6 horas de pronóstico.
 //
-// En una hora de pronóstico H, ▶ recorre de H+1 a H+6 y vuelve a H+1. Qué prueba:
+// En una hora de pronóstico H, «▶ Próximas 6 h» recorre de H+1 a H+6 y vuelve a H+1.
+// Desde lo observado, H es la primera hora de pronóstico. Qué prueba:
 // - se recorren las 6 horas, en orden y sin huecos, durante 2 vueltas;
 // - el encabezado de cada cuadro coincide con la validez de la capa que se ve y
 //   con la hora de la barra;
 // - todo lo pedido cae entre H y H+6, nada se pide dos veces (en los .om, ningún
 //   rango) y la segunda vuelta no pide nada;
+// - desde lo observado, el mismo botón pasa a la primera hora de pronóstico y anima
+//   las 6 siguientes;
 // - en la última hora de la corrida el botón queda deshabilitado;
 // - si una hora no carga, la animación se pausa y avisa, y esa hora no queda
 //   como vista (hallazgo 4.2 de docs/revision-2026-12-28.md).
@@ -229,6 +232,42 @@ test.describe('animación de las próximas 6 horas de pronóstico', () => {
       pedidos.filter((p) => p.cuando < pausa).length,
       'la hora elegida y las 6 siguientes, una vez cada una',
     ).toBe(HORAS_ANIMADAS + 1);
+  });
+
+  test('desde lo observado, «Próximas 6 h» pasa a la primera hora de pronóstico y anima las 6 siguientes', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(240_000);
+    // Cerca de la hora en punto, la primera hora de pronóstico saldría del eje durante la prueba.
+    const falta = HORA - (Date.now() % HORA);
+    if (falta < 2 * 60_000) await page.waitForTimeout(falta + 5_000);
+    await servirRayos(context, HOST_DATOS);
+    const { corrida } = await servirWrf(context, HOST_DATOS);
+    const pedidos = registrarPedidos(page);
+    await abrir(page);
+    const etiqueta = page.locator('#encabezado .etiqueta');
+    await expect(etiqueta).toHaveText('Observado');
+    await elegir(page, 'WRF SMN');
+    // Espera a que la barra tenga las horas del WRF: las de la corrida de prueba posteriores a ahora.
+    const horasWrf = Array.from({ length: 72 }, (_, h) => corrida.getTime() + (h + 1) * HORA);
+    const corte = Number(await page.locator('#barra-tiempo').getAttribute('data-corte'));
+    const futuras = horasWrf.filter((t) => t > Date.now()).length;
+    const rango = page.locator('#barra-tiempo input[type=range]');
+    await expect(rango).toHaveAttribute('max', String(corte + futuras - 1), { timeout: 30_000 });
+    await expect(etiqueta).toHaveText('Observado');
+    const primera = horasWrf.find((t) => t > Date.now()) ?? 0;
+
+    const { cuadros, pausa } = await reproducir(page, 2, 60_000);
+    test.info().annotations.push({ type: 'primera hora de pronóstico', description: iso(primera) });
+    comprobarCuadros(cuadros, primera, 2);
+    comprobarPedidos(pedidos, pausa, primera, cuadros);
+    // La primera hora de pronóstico es la elegida: no se anima, y su archivo no se llega a pedir.
+    const pedidas = pedidos.filter((p) => p.cuando < pausa).map((p) => iso(p.validez));
+    expect(pedidas.sort(), 'las 6 siguientes, una vez cada una').toEqual(
+      Array.from({ length: HORAS_ANIMADAS }, (_, k) => iso(primera + (k + 1) * HORA)),
+    );
+    await expect(page.getByRole('button', { name: 'Reproducir lo observado' })).toBeEnabled();
   });
 
   test('ECMWF IFS, precipitación: dos vueltas en orden, sin pedir dos veces ningún rango de los .om', async ({

@@ -2,6 +2,34 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Animación de las próximas 6 horas: dos botones con rótulo · 30/12/2026
+
+Ajuste del «Paso 1» de la animación, pedido por el usuario después del despliegue. Con un solo ▶, a la vista no se sabía qué iba a reproducir. Al abrir la página, la hora elegida es observada, así que ▶ reproducía lo observado. Las decisiones del 24/12 no cambiaron.
+
+**Qué hace:**
+
+- El ▶ pasa a ser dos botones con el texto a la vista y el color de su tramo en la pista: «▶ Observado», en azul, y «▶ Próximas 6 h», en naranja.
+- «▶ Observado» anima lo observado desde cualquier hora, como antes del paso 1.
+- «▶ Próximas 6 h» en una hora de pronóstico hace lo mismo que antes. Desde lo observado pasa antes a la primera hora de pronóstico y anima las 6 siguientes. Con menos de 2 horas para animar queda deshabilitado, con el mismo rótulo.
+- El botón de la animación que corre dice «❚❚ Pausar». Tocar el otro pausa esa animación y arranca la suya.
+- Los nombres accesibles siguen igual y contienen el texto a la vista.
+- En el celular (390 px) la hora elegida pasa a una segunda línea, debajo de los botones. La página no se ensancha.
+
+**Archivos:** `src/timeline/control.ts`, `src/timeline/control.test.ts`, `src/style.css`, `e2e/animacion-pronostico.spec.ts` y el punto «Botón» del paso 1 en `PLAN.md`.
+
+**Pruebas:**
+
+- Vitest: 243 pruebas en 29 archivos. Las de los botones cubren los dos tramos, el botón deshabilitado, «Pausar» y que el nombre accesible contenga el texto a la vista.
+- `e2e/animacion-pronostico.spec.ts` suma una prueba: desde lo observado, con el WRF de prueba, «▶ Próximas 6 h» recorre las 6 horas que siguen a la primera de pronóstico, en orden y durante 2 vueltas. Pide solo esas 6, una vez cada una.
+- Suite e2e completa, en escritorio y celular: 95 pasaron y 3 se saltearon a propósito. Lint y compilación pasan.
+- En el VPS no está Google Chrome. Las e2e corrieron con el Chromium de Playwright 161 (`chromium-headless-shell`), con una configuración temporal fuera del repo, que quita `channel: 'chrome'`.
+- Capturas con ese Chromium contra la vista previa local, en 1280×800 y 390×844: al abrir, animando el pronóstico y en la última hora de la corrida.
+- La revisión con Claude in Chrome en producción se hace desde la Mac, después del despliegue.
+
+### Para después
+
+- Desde lo observado, «▶ Próximas 6 h» pasa a la primera hora de pronóstico, pero esa hora no se pide porque no se anima. Hasta que carga el primer cuadro, el mapa queda sin capa y el encabezado dice «Cargando» con esa hora. Pasa también si se toca el botón antes de que cargue la hora elegida. Está en `reproducirPronostico`, en `src/app.ts`.
+
 ## Fase 8: compuerta del modelo propio medida como se publica · 28/12/2026
 
 El usuario lo decidió con el relevamiento de la entrada de abajo: es la opción 3, la compuerta corregida con los métodos por hora.
@@ -106,7 +134,6 @@ Cambio aparte: el «Paso 1» de «Cambio aparte: animación del pronóstico con 
 
 - En la primera vuelta, mientras espera una bajada lenta, nada dice que está esperando: el botón dice «Pausar» y el cuadro no cambia. Con la nubosidad de ECMWF IFS son unos 17 s. Está en `src/app.ts`.
 - La prueba «con el satélite no se pide ningún archivo .om» de `e2e/precarga.spec.ts` falla a veces en celular: un pedido de más después de volver a lo observado. Ya pasó en la etapa B de la Fase 8.
-- A la vista, el botón ▶ no dice qué va a reproducir: «Reproducir las próximas 6 h» y «Reproducir lo observado» están solo en `aria-label`, para lectores de pantalla. Está en `src/timeline/control.ts`.
 
 ## Revisión del código y textos del modelo propio · 28/12/2026
 
