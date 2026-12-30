@@ -24,11 +24,24 @@ Ajuste del «Paso 1» de la animación, pedido por el usuario después del despl
 - Suite e2e completa, en escritorio y celular: 95 pasaron y 3 se saltearon a propósito. Lint y compilación pasan.
 - En el VPS no está Google Chrome. Las e2e corrieron con el Chromium de Playwright 161 (`chromium-headless-shell`), con una configuración temporal fuera del repo, que quita `channel: 'chrome'`.
 - Capturas con ese Chromium contra la vista previa local, en 1280×800 y 390×844: al abrir, animando el pronóstico y en la última hora de la corrida.
-- La revisión con Claude in Chrome en producción se hace desde la Mac, después del despliegue.
+
+**Revisado en producción** después del despliegue (`34844d8`), el 30/12 de 17:12 a 17:21 UTC, desde la Mac, con la corrida de las 06 UTC de ECMWF IFS y la de las 12 UTC del WRF. Los dos tamaños, 1280×800 y 390×844, se armaron en un marco sobre `/licencias-terceros.txt`, porque la ventana de Chrome no se dejó achicar. Todo pasa en los dos:
+
+- Al abrir se ven «▶ Observado», en azul, y «▶ Próximas 6 h», en naranja. En el marco de 390, la hora queda en la segunda línea y la página mide 390 px de ancho.
+- «▶ Próximas 6 h» al abrir, con la precipitación de ECMWF IFS: la barra pasa a la primera hora de pronóstico (mié 30, 15:00, 18:00 UTC) y los cuadros van de 16 a 21 h, en orden. Se registraron 5 vueltas en escritorio y 3 en el marco, y el encabezado coincide con la barra en todos los cuadros.
+- Del toque al primer cuadro, 9,35 s en la primera pasada, en escritorio. Las otras dos pasadas usaron en parte la caché del navegador: 8,17 s en el marco y 4,67 s en escritorio. Al sexto cuadro, 42,2 s, 16,8 s y 10,3 s. Desde la segunda vuelta, 0,70 s por cuadro.
+- Mientras espera, «▶ Próximas 6 h» ya dice «❚❚ Pausar» y el mapa muestra solo la base.
+- Tocar el otro botón pausa la animación que corre y arranca la suya. De lo observado vuelve al pronóstico en menos de 0,2 s, porque las horas ya estaban bajadas. «❚❚ Pausar» deja los dos botones con su texto.
+- Con el WRF, en la última hora de la corrida (sáb 2/1, 09:00), «▶ Próximas 6 h» queda deshabilitado y gris, con el título «No hay horas para animar en las próximas 6 h».
+- La consola no tiene errores ni advertencias, y en la red no hubo respuestas con error. En el marco se cortaron 5 pedidos de una hora de ECMWF al pasar al WRF: son de la precarga.
 
 ### Para después
 
 - Desde lo observado, «▶ Próximas 6 h» pasa a la primera hora de pronóstico, pero esa hora no se pide porque no se anima. Hasta que carga el primer cuadro, el mapa queda sin capa y el encabezado dice «Cargando» con esa hora. Pasa también si se toca el botón antes de que cargue la hora elegida. Está en `reproducirPronostico`, en `src/app.ts`.
+  En producción se vio igual: el encabezado dice que carga las 15:00 y lo primero que baja es el archivo de las 16:00.
+- En el celular (390 px), al reproducir lo observado, «❚❚ Pausar» es más corto que «▶ Observado» y la hora sube a la primera línea. La barra pasa de 148 a 123 px de alto y los botones bajan 25 px, así que un segundo toque en el mismo lugar cae fuera de «Pausar». Está en `.controles`, en `src/style.css`.
+- Las 6 horas bajan de a una y recién después del toque. En producción, en la primera vuelta, cada cuadro nuevo tardó de 6 a 8 s. Está en `src/map/precarga.ts`.
+- Al cambiar de ECMWF IFS al WRF, «▶ Próximas 6 h» se deshabilita hasta 0,45 s y vuelve, porque mientras carga el modelo nuevo no hay tanda. Está en `dibujar`, en `src/app.ts`.
 
 ## Fase 8: compuerta del modelo propio medida como se publica · 28/12/2026
 
