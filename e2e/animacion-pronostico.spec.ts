@@ -15,6 +15,7 @@ import { abrirCapas, cerrarCapas, servirRayos, servirWrf } from './ayuda';
 // - desde lo observado, el mismo botón pasa a la primera hora de pronóstico y anima
 //   las 6 siguientes;
 // - en la última hora de la corrida el botón queda deshabilitado;
+// - los botones de la barra no se corren al reproducir ni al pausar;
 // - si una hora no carga, la animación se pausa y avisa, y esa hora no queda
 //   como vista (hallazgo 4.2 de docs/revision-2026-12-28.md).
 // Cada cuadro se registra cuando cambia `data-capa-om`, como en linea-de-tiempo.spec.ts.
@@ -137,6 +138,20 @@ async function esperarHora(page: Page, ms: number): Promise<void> {
   await expect(e).toHaveAttribute('data-hora-utc', iso(ms));
   await expect(e).toHaveAttribute('data-validez-utc', iso(ms), { timeout: 60_000 });
   await expect(e).toHaveAttribute('data-cargando', 'no');
+}
+
+/**
+ * Lugar y tamaño de cada botón de la barra, con la altura medida desde el pie de
+ * la barra: la barra va abajo y crece hacia arriba.
+ */
+async function cajasBotones(page: Page): Promise<number[][]> {
+  return page.locator('#barra-tiempo').evaluate((barra) => {
+    const pie = barra.getBoundingClientRect().bottom;
+    return [...barra.querySelectorAll('.controles button')].map((b) => {
+      const r = b.getBoundingClientRect();
+      return [r.left, r.top - pie, r.width, r.height].map((n) => Math.round(n));
+    });
+  });
 }
 
 /**
@@ -268,6 +283,26 @@ test.describe('animación de las próximas 6 horas de pronóstico', () => {
       Array.from({ length: HORAS_ANIMADAS }, (_, k) => iso(primera + (k + 1) * HORA)),
     );
     await expect(page.getByRole('button', { name: 'Reproducir lo observado' })).toBeEnabled();
+  });
+
+  test('los botones de la barra no se corren al reproducir ni al pausar', async ({ page }) => {
+    // En el celular, también a 430 px: ahí la hora entraba al lado de los botones
+    // con «Pausar» y no con «Observado», y los botones subían o bajaban.
+    const anchos = test.info().project.name === 'celular' ? [390, 430] : [page.viewportSize()?.width ?? 1280];
+    const alto = page.viewportSize()?.height ?? 800;
+    for (const ancho of anchos) {
+      await page.setViewportSize({ width: ancho, height: alto });
+      await abrir(page);
+      const antes = await cajasBotones(page);
+      for (const [boton, cuando] of [
+        ['Reproducir lo observado', 'animando lo observado'],
+        [`Reproducir las próximas ${String(HORAS_ANIMADAS)} h`, 'animando el pronóstico'],
+        ['Pausar', 'en pausa'],
+      ] as const) {
+        await page.getByRole('button', { name: boton }).click();
+        expect(await cajasBotones(page), `${String(ancho)} px, ${cuando}: lugar y tamaño de cada botón`).toEqual(antes);
+      }
+    }
   });
 
   test('ECMWF IFS, precipitación: dos vueltas en orden, sin pedir dos veces ningún rango de los .om', async ({

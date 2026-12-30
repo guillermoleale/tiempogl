@@ -248,6 +248,20 @@ legend {
   border-color: var(--pronostico);
 }
 
+/* Las dos caras del botón, reproducir y pausar, en la misma celda: el ancho no cambia. */
+.reproducir .caras {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.reproducir .cara {
+  grid-area: 1 / 1;
+}
+
+.reproducir .reserva {
+  visibility: hidden;
+}
+
 .reproducir .icono {
   margin-right: 4px;
 }
@@ -909,6 +923,14 @@ legend {
 
   .controles {
     margin-bottom: 14px;
+  }
+
+  /*
+   * La hora va siempre sola en la segunda línea. Si no, según el ancho y el texto,
+   * a veces entra al lado de los botones y a veces no, y los botones suben o bajan.
+   */
+  .hora-elegida {
+    flex-basis: 100%;
   }
 
   .controles button {

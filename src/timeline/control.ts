@@ -251,14 +251,12 @@ export class BarraTiempo {
   }
 
   private dibujarBotones(): void {
-    const estado = estadoBotonesReproducir(
-      this.eje.pasos[this.indice],
-      this.animable,
-      this.eje.indiceCorte < this.eje.pasos.length,
-      this.animando,
-    );
-    dibujarBotonReproducir(this.botonObservado, estado.observado);
-    dibujarBotonReproducir(this.botonPronostico, estado.pronostico);
+    const paso = this.eje.pasos[this.indice];
+    const hayPronostico = this.eje.indiceCorte < this.eje.pasos.length;
+    const estado = estadoBotonesReproducir(paso, this.animable, hayPronostico, this.animando);
+    const quieto = estadoBotonesReproducir(paso, this.animable, hayPronostico, null);
+    dibujarBotonReproducir(this.botonObservado, estado.observado, quieto.observado);
+    dibujarBotonReproducir(this.botonPronostico, estado.pronostico, quieto.pronostico);
   }
 
   private mostrarSalida(): void {
@@ -271,9 +269,23 @@ export class BarraTiempo {
   }
 }
 
-function dibujarBotonReproducir(boton: HTMLButtonElement, estado: EstadoBotonReproducir): void {
-  const icono = el('span', { clase: 'icono', texto: estado.icono, atributos: { 'aria-hidden': 'true' } });
-  boton.replaceChildren(icono, estado.texto);
+/**
+ * Dibuja el botón con sus dos caras, la de reproducir (`quieto`) y la de pausar,
+ * en la misma celda: la que no se ve guarda su lugar. Así el botón mide lo mismo
+ * con «Pausar» y no corre a los de al lado ni cambia el alto de la fila.
+ */
+function dibujarBotonReproducir(
+  boton: HTMLButtonElement,
+  estado: EstadoBotonReproducir,
+  quieto: EstadoBotonReproducir,
+): void {
+  const caras = [quieto, PAUSAR].map((cara) => {
+    const icono = el('span', { clase: 'icono', texto: cara.icono, atributos: { 'aria-hidden': 'true' } });
+    return cara.texto === estado.texto
+      ? el('span', { clase: 'cara' }, [icono, cara.texto])
+      : el('span', { clase: 'cara reserva', atributos: { 'aria-hidden': 'true' } }, [icono, cara.texto]);
+  });
+  boton.replaceChildren(el('span', { clase: 'caras' }, caras));
   boton.setAttribute('aria-label', estado.rotulo);
   boton.disabled = !estado.habilitado;
   // Deshabilitado, el rótulo dice por qué también a quien no usa lector de pantalla.

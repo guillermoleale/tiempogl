@@ -2,6 +2,36 @@
 
 Bitácora de avance por fase. La más reciente va arriba.
 
+## Botones de la barra: no se corren al reproducir · 30/12/2026
+
+Arreglo de un renglón «para después» de la revisión en producción de los dos botones. En el celular, al tocar «▶ Observado», los botones bajaban 25 px, y un segundo toque en el mismo lugar caía fuera de «Pausar».
+
+**Causas.** Se midieron con el Chromium de Playwright a 1280 px y de 390 a 700 px, en reposo, animando lo observado, animando el pronóstico y en pausa:
+
+- El botón cambiaba de ancho al pasar a «❚❚ Pausar»: 11 px menos «Observado» y 24 px menos «Próximas 6 h». Así corría a los de al lado, también en escritorio.
+- En el celular, según el ancho y el texto, la hora entraba al lado de los botones o no. La fila cambiaba de alto y los botones subían o bajaban hasta 25 px: de 412 a 460 px en el VPS y a 390 px en la Mac.
+
+**Qué cambia:**
+
+- Cada botón tiene sus dos caras, reproducir y pausar, en la misma celda, y la que no se ve guarda su lugar. El botón mide siempre lo de la cara más ancha. Los nombres accesibles no cambian.
+- En el celular (hasta 700 px), la hora va siempre sola en la segunda línea.
+
+**Archivos:** `src/timeline/control.ts`, `src/style.css` y `e2e/animacion-pronostico.spec.ts`.
+
+**Pruebas:**
+
+- Medido en los 8 anchos y los 4 estados: ningún botón se corre de costado ni cambia de tamaño. Tampoco se mueve desde el pie de la barra.
+- e2e nueva, «los botones de la barra no se corren al reproducir ni al pausar», en escritorio y en el celular a 390 y 430 px. Contra el sitio publicado, con el código de antes, falla. Con el arreglo, pasa.
+- Suite e2e completa con el Chromium de Playwright: 94 pasaron, 3 se saltearon a propósito y 3 fallaron.
+  - Dos fallas venían de un cambio que se sacó: el lugar reservado para la atribución, que no bajaba. A 360 × 640 dejaba sin lugar a la cabecera del panel plegado.
+  - La tercera, «satélite, pronóstico, modelo, punto, panel y «Acerca»» en escritorio, pasó al repetirla.
+  - Las de `e2e/flujo.spec.ts` y la nueva pasan, sin ese cambio.
+- Vitest, lint y compilación pasan.
+
+### Para después
+
+- En el celular la barra va arriba de la atribución del mapa, y la atribución pierde una línea cuando salen los rayos: en los cuadros sin ventana de rayos y al pasar al pronóstico. Ahí la barra baja 15 px a 390 px. Reservar el alto más grande le quita lugar al panel plegado a 360 × 640. Está en `prepararCelular`, en `src/ui/celular.ts`.
+
 ## Animación de las próximas 6 horas: dos botones con rótulo · 30/12/2026
 
 Ajuste del «Paso 1» de la animación, pedido por el usuario después del despliegue. Con un solo ▶, a la vista no se sabía qué iba a reproducir. Al abrir la página, la hora elegida es observada, así que ▶ reproducía lo observado. Las decisiones del 24/12 no cambiaron.
@@ -39,7 +69,6 @@ Ajuste del «Paso 1» de la animación, pedido por el usuario después del despl
 
 - Desde lo observado, «▶ Próximas 6 h» pasa a la primera hora de pronóstico, pero esa hora no se pide porque no se anima. Hasta que carga el primer cuadro, el mapa queda sin capa y el encabezado dice «Cargando» con esa hora. Pasa también si se toca el botón antes de que cargue la hora elegida. Está en `reproducirPronostico`, en `src/app.ts`.
   En producción se vio igual: el encabezado dice que carga las 15:00 y lo primero que baja es el archivo de las 16:00.
-- En el celular (390 px), al reproducir lo observado, «❚❚ Pausar» es más corto que «▶ Observado» y la hora sube a la primera línea. La barra pasa de 148 a 123 px de alto y los botones bajan 25 px, así que un segundo toque en el mismo lugar cae fuera de «Pausar». Está en `.controles`, en `src/style.css`.
 - Las 6 horas bajan de a una y recién después del toque. En producción, en la primera vuelta, cada cuadro nuevo tardó de 6 a 8 s. Está en `src/map/precarga.ts`.
 - Al cambiar de ECMWF IFS al WRF, «▶ Próximas 6 h» se deshabilita hasta 0,45 s y vuelve, porque mientras carga el modelo nuevo no hay tanda. Está en `dibujar`, en `src/app.ts`.
 
